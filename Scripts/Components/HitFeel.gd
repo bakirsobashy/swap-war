@@ -89,6 +89,31 @@ const TUNING: Dictionary = {
 	# sample stays on the ribbon — about a whole swing (0.16–0.2 s), so the
 	# sword's out-and-back slash shows end to end.
 	"trail_seconds": 0.16,
+	# Weapons (WeaponBase / WeaponHolder / WeaponSpawner). A free weapon that
+	# hits something falling faster than weapon_land_min_speed puffs dust,
+	# full size at weapon_land_hard_speed (a sky drop lands at ~700).
+	"weapon_land_min_speed": 260.0,
+	"weapon_land_hard_speed": 700.0,
+	"weapon_land_per_side": 2,
+	"weapon_land_hard_per_side": 4,
+	# Sky-drop arrival: the sprite grows in over this long, with a poof.
+	"weapon_spawn_seconds": 0.25,
+	"weapon_spawn_poof": 8,
+	# Pickup: the weapon flashes this bright, fading over flash_seconds, and
+	# a ring in the picker's colour pops around it.
+	"pickup_flash": 2.4,
+	"pickup_flash_seconds": 0.2,
+	"pickup_ring_from": 8.0,
+	"pickup_ring_to": 40.0,
+	"pickup_ring_width": 4.0,
+	"pickup_ring_seconds": 0.25,
+	# Pickable glint: a twinkle every glint_min..glint_max seconds on a free,
+	# resting weapon that can be picked up right now.
+	"glint_min": 2.2,
+	"glint_max": 3.4,
+	"glint_size": 15.0,
+	"glint_seconds": 0.4,
+	"glint_rest_speed": 40.0,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -292,6 +317,71 @@ func on_swing(weapon: Node2D, holder: Node) -> void:
 	var team = holder.get_node_or_null("Components/TeamMember") if is_instance_valid(holder) else null
 	var edge: Color = TeamPalette.color(team.team_id) if team else Color.WHITE
 	SwingTrail.start(effects, weapon, edge, float(TUNING["trail_seconds"]))
+
+## Sky drop: the weapon's sprite grows in from nothing with a poof (the
+## sprite only — Visuals also carries the hand socket and muzzle).
+func on_weapon_spawned(weapon: Node2D) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects:
+		ImpactFX.poof(effects, weapon.global_position, int(TUNING["weapon_spawn_poof"]))
+	var sprite := weapon.get_node_or_null("Visuals/Sprite2D") as Node2D
+	if sprite:
+		var rest := sprite.scale
+		sprite.scale = rest * 0.2
+		sprite.create_tween().tween_property(sprite, "scale", rest, float(TUNING["weapon_spawn_seconds"])) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## A free weapon hit something while falling at `speed` px/s; `pos` is the
+## contact point.
+func on_weapon_landed(weapon: Node2D, speed: float, pos: Vector2) -> void:
+	var min_speed: float = TUNING["weapon_land_min_speed"]
+	if not enabled or speed < min_speed:
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var hard: float = TUNING["weapon_land_hard_speed"]
+	var s := clampf((speed - min_speed) / maxf(hard - min_speed, 1.0), 0.0, 1.0)
+	var per_side := int(lerpf(float(TUNING["weapon_land_per_side"]), float(TUNING["weapon_land_hard_per_side"]), s))
+	ImpactFX.dust(effects, pos, s * 0.7, per_side)
+
+## Pickup: the weapon flashes bright and a ring in the picker's colour pops
+## around it (riding along with the weapon into the hand).
+func on_weapon_pickup(weapon: Node2D, holder: Node) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var visuals := weapon.get_node_or_null("Visuals") as CanvasItem
+	if visuals:
+		var bright: float = TUNING["pickup_flash"]
+		visuals.modulate = Color(bright, bright, bright, 1.0)
+		visuals.create_tween().tween_property(visuals, "modulate", Color.WHITE, float(TUNING["pickup_flash_seconds"]))
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var team = holder.get_node_or_null("Components/TeamMember") if is_instance_valid(holder) else null
+	var color: Color = TeamPalette.color(team.team_id) if team else Color.WHITE
+	PaintRing.spawn(effects, weapon, color, float(TUNING["pickup_ring_from"]), float(TUNING["pickup_ring_to"]),
+			float(TUNING["pickup_ring_width"]), float(TUNING["pickup_ring_seconds"]))
+
+## A twinkle on a random point of a pickable weapon's sprite.
+func on_weapon_glint(weapon: Node2D) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var pos := weapon.global_position
+	var sprite := weapon.get_node_or_null("Visuals/Sprite2D") as Sprite2D
+	if sprite:
+		var r := sprite.get_rect().grow(-4.0)
+		pos = sprite.global_transform * Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+	ImpactFX.glint(effects, pos, float(TUNING["glint_size"]), float(TUNING["glint_seconds"]))
+
+## Seconds until a weapon's next glint (randomised so weapons don't sync).
+func next_glint_delay() -> float:
+	return randf_range(float(TUNING["glint_min"]), float(TUNING["glint_max"]))
 
 func _effects_for(node: Node) -> Node:
 	if node == null or not node.is_inside_tree():

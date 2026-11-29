@@ -162,6 +162,63 @@ static func dust(effects: Node, pos: Vector2, strength: float, per_side: int) ->
 		out.append(p)
 	return out
 
+## Weapon sky-drop arrival: a paper-white poof all round `pos`.
+static func poof(effects: Node, pos: Vector2, amount: int) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.name = "Poof"
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = maxi(amount, 1)
+	p.lifetime = 0.35
+	p.texture = _drop()
+	p.direction = Vector2.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 60.0
+	p.initial_velocity_max = 130.0
+	p.damping_min = 220.0
+	p.damping_max = 320.0
+	p.gravity = Vector2.ZERO
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.1
+	p.scale_amount_curve = _shrink_curve()
+	p.color = DUST_COLOR
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	p.color_ramp = ramp
+	p.z_index = 11   # over the weapon it announces
+	_emit(effects, p, pos)
+	return p
+
+## Pickable-weapon twinkle: a 4-point white star with an ink outline that
+## grows, turns a little and shrinks away. Polygon2D + Line2D, no script.
+static func glint(effects: Node, pos: Vector2, size: float, seconds: float) -> Node2D:
+	var star := Node2D.new()
+	star.name = "Glint"
+	star.z_index = 11   # over the weapon (10)
+	var points := _star_points(4, size, size * 0.28)
+	var fill := Polygon2D.new()
+	fill.polygon = points
+	fill.color = Color.WHITE
+	star.add_child(fill)
+	var outline := Line2D.new()
+	outline.points = points
+	outline.closed = true
+	outline.width = 2.5
+	outline.default_color = TeamPalette.INK
+	outline.joint_mode = Line2D.LINE_JOINT_ROUND
+	star.add_child(outline)
+	effects.add_child(star)
+	star.global_position = pos
+	star.scale = Vector2.ONE * 0.05
+	var t := star.create_tween()
+	t.set_parallel(true)
+	t.tween_property(star, "rotation", PI * 0.25, seconds)
+	t.tween_property(star, "scale", Vector2.ONE, seconds * 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.chain().tween_property(star, "scale", Vector2.ONE * 0.05, seconds * 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(star.queue_free)
+	return star
+
 static func _shrink_curve() -> Curve:
 	if _shrink == null:
 		_shrink = Curve.new()

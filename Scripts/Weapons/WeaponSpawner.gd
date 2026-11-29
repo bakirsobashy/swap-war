@@ -81,6 +81,9 @@ func spawn_weapon(at_global_position: Vector2) -> WeaponBase:
 	if root:
 		_pending_spawns += 1
 		root.call_deferred("add_child", weapon)
+		# Queued after the add_child, so the weapon is in the tree by then.
+		if HitFeel:
+			HitFeel.call_deferred("on_weapon_spawned", weapon)
 
 	return weapon
 
