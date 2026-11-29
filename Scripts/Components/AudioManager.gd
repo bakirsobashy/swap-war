@@ -19,7 +19,24 @@ extends Node
 @export var music_sound: AudioStream
 
 const KENNEY_DIR := "res://Assets/audio/sfx/kenney/"
+
+## Music (full-game plan 6.3.8): Eric Matyas, www.soundimage.org (credited on
+## the Credits panel). The menus have their own track and every arena names
+## its own in ArenaDatabase ("music"); play_track crossfades between them and
+## never restarts the track already playing (Play Again keeps the music).
+const MENU_MUSIC_PATH := "res://Assets/audio/music/Pixel-City-Cruising.ogg"
+## An arena with no track of its own plays this one.
 const DEFAULT_MUSIC_PATH := "res://Assets/audio/music/Street-Chaos.ogg"
+const MUSIC_FADE_SECONDS := 0.8
+## Where a fade starts / ends (effectively silent).
+const MUSIC_SILENT_DB := -40.0
+## The swap jingle ducks the music (plan 5.6): down by MUSIC_DUCK_DB at once,
+## held for MUSIC_DUCK_HOLD, then eased back over MUSIC_DUCK_RELEASE. Applied
+## by an Amplify effect on the Music bus, so it never fights the player's
+## volume setting (the bus volume) or a crossfade (the player volume).
+const MUSIC_DUCK_DB := -9.0
+const MUSIC_DUCK_HOLD := 0.35
+const MUSIC_DUCK_RELEASE := 0.6
 
 ## Gameplay sound library — Kenney packs (CC0; Assets/audio/sfx/kenney/License.txt).
 ## Each event plays a random clip from its list; gain_db evens out the packs'
@@ -88,11 +105,19 @@ var _hit_voices: Array[AudioStreamPlayer] = []
 var _sfx_bus: int = 0
 var _music_bus: int = 0
 
+## The track the current screen wants (kept while music is off, so turning it
+## back on resumes the right one), the player sounding it, and the duck.
+var _track_path: String = ""
+var _music_player: AudioStreamPlayer = null
+var _duck: AudioEffectAmplify = null
+var _duck_tween: Tween = null
+
 func _ready() -> void:
 	_load_default_ui_sounds()
 	_load_default_gameplay_sounds()
 	_setup_audio_buses()
-	_start_default_music()
+	# No music here: the main menu asks for its track, and ArenaManager for
+	# the arena's, as each scene starts.
 
 func _load_default_ui_sounds() -> void:
 	if not ui_click_sound:
@@ -176,30 +201,101 @@ func get_hit_voices() -> Array[AudioStreamPlayer]:
 	_prune_hit_voices()
 	return _hit_voices
 
+## Play `stream` as the music now (no fade). Prefer play_track for the game's
+## own tracks; this stays for one-off streams (and the music_sound export).
 func play_music(stream: AudioStream) -> void:
 	if not music_enabled or not stream:
 		return
-
 	_stop_music()
-	var player := AudioStreamPlayer.new()
-	player.name = "MusicPlayer"
-	player.stream = stream
-	player.bus = AudioServer.get_bus_name(_music_bus)
-	player.autoplay = true
-	# Safety net: if the stream cannot loop internally, keep it playing anyway.
-	player.finished.connect(player.play)
-	add_child(player)
+	_music_player = _new_music_player(stream, 0.0)
 
-## Play the default background music everywhere (menu + arena).
-func _start_default_music() -> void:
-	if music_sound == null:
-		music_sound = load(DEFAULT_MUSIC_PATH)
-		if music_sound is AudioStreamOggVorbis and "loop" in music_sound:
-			music_sound.loop = true
-	play_music(music_sound)
+## The menus' track (MainMenu calls this on open).
+func play_menu_music() -> void:
+	play_track(MENU_MUSIC_PATH)
+
+## The arena's own track from ArenaDatabase (ArenaManager calls this at every
+## match start; Play Again asks for the same track and keeps it going).
+func play_arena_music(arena_path: String) -> void:
+	var path := ArenaDatabase.get_music_for_path(arena_path)
+	play_track(path if not path.is_empty() else DEFAULT_MUSIC_PATH)
+
+## Crossfade to the track at `path`: the old one fades out while the new one
+## fades in. Asking for the track already playing does nothing. With music off
+## it only remembers the track, so turning music on starts the right one.
+func play_track(path: String) -> void:
+	if music_sound:
+		path = music_sound.resource_path    # an export override wins
+	if path == _track_path and is_instance_valid(_music_player) and _music_player.playing:
+		return
+	_track_path = path
+	if not music_enabled:
+		return
+	var stream := _load_looping(path)
+	if stream == null:
+		return
+	_fade_out_music()
+	_music_player = _new_music_player(stream, MUSIC_SILENT_DB)
+	_fade(_music_player, 0.0, false)
+
+## For probes: the track the current screen wants, and the player sounding it.
+func get_track_path() -> String:
+	return _track_path
+
+func get_music_player() -> AudioStreamPlayer:
+	return _music_player if is_instance_valid(_music_player) else null
+
+## For probes: the swap duck's current gain on the Music bus (0 = none).
+func get_music_duck_db() -> float:
+	return _duck.volume_db if _duck else 0.0
+
+## Dip the music under the swap jingle, then ease it back.
+func duck_music() -> void:
+	if _duck == null:
+		return
+	if _duck_tween and _duck_tween.is_valid():
+		_duck_tween.kill()
+	_duck.volume_db = MUSIC_DUCK_DB
+	_duck_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_duck_tween.tween_interval(MUSIC_DUCK_HOLD)
+	_duck_tween.tween_property(_duck, "volume_db", 0.0, MUSIC_DUCK_RELEASE) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func stop_music() -> void:
 	_stop_music()
+
+func _new_music_player(stream: AudioStream, volume_db: float) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.name = "MusicPlayer"
+	player.stream = stream
+	player.volume_db = volume_db
+	player.bus = AudioServer.get_bus_name(_music_bus)
+	# Safety net: if the stream cannot loop internally, keep it playing anyway.
+	player.finished.connect(player.play)
+	add_child(player, true)
+	player.play()
+	return player
+
+static func _load_looping(path: String) -> AudioStream:
+	var stream := load(path) as AudioStream
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+	return stream
+
+## Fade `player` to `to_db` over MUSIC_FADE_SECONDS (on the real clock, also
+## while paused); `free_after` frees it at the end.
+func _fade(player: AudioStreamPlayer, to_db: float, free_after: bool) -> void:
+	var t := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	t.tween_property(player, "volume_db", to_db, MUSIC_FADE_SECONDS) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT if not free_after else Tween.EASE_IN)
+	if free_after:
+		t.tween_callback(player.queue_free)
+
+func _fade_out_music() -> void:
+	if is_instance_valid(_music_player):
+		var old := _music_player
+		old.name = "MusicFadingOut"
+		_fade(old, MUSIC_SILENT_DB, true)
+	_music_player = null
 
 ## A landed hit (HitFeel.on_hit). A crit plays the heavier crit set; an
 ## AI-vs-AI hit plays AI_HIT_GAIN_DB quieter. Capped at MAX_HIT_VOICES.
@@ -231,8 +327,10 @@ func play_melee_attack() -> void:
 func play_ranged_fire() -> void:
 	_play_event(&"ranged", ranged_attack_sound)
 
+## The swap jingle, with the music ducked under it.
 func play_team_swap() -> void:
 	_play_event(&"team_swap", team_swap_sound)
+	duck_music()
 
 func play_win() -> void:
 	_play_event(&"win", win_sound)
@@ -275,10 +373,11 @@ func play_ui_touch() -> void:
 	play_sfx(ui_touch_sound, 0.0)
 
 func _stop_music() -> void:
-	var existing := get_node_or_null("MusicPlayer") as AudioStreamPlayer
-	if existing:
-		existing.stop()
-		existing.queue_free()
+	for child in get_children():
+		if child is AudioStreamPlayer and String(child.name).begins_with("Music"):
+			child.stop()
+			child.queue_free()
+	_music_player = null
 
 func set_sfx_volume_db(value_db: float) -> void:
 	sfx_volume_db = value_db
@@ -291,12 +390,15 @@ func set_music_volume_db(value_db: float) -> void:
 func set_sfx_enabled(enabled: bool) -> void:
 	sfx_enabled = enabled
 
+## Off stops the music; back on starts the track the current screen wants.
 func set_music_enabled(enabled: bool) -> void:
 	music_enabled = enabled
 	if not enabled:
 		_stop_music()
-	elif get_node_or_null("MusicPlayer") == null:
-		_start_default_music()
+	elif not is_instance_valid(_music_player) and not _track_path.is_empty():
+		var path := _track_path
+		_track_path = ""
+		play_track(path)
 
 func _setup_audio_buses() -> void:
 	var master_name := AudioServer.get_bus_name(0)
@@ -316,3 +418,11 @@ func _setup_audio_buses() -> void:
 		AudioServer.set_bus_name(_music_bus, "Music")
 	AudioServer.set_bus_volume_db(_music_bus, music_volume_db)
 	AudioServer.set_bus_send(_music_bus, master_name)
+	# The swap duck (duck_music) lives on the Music bus as its own gain stage.
+	for i in AudioServer.get_bus_effect_count(_music_bus):
+		var fx := AudioServer.get_bus_effect(_music_bus, i)
+		if fx is AudioEffectAmplify:
+			_duck = fx
+	if _duck == null:
+		_duck = AudioEffectAmplify.new()
+		AudioServer.add_bus_effect(_music_bus, _duck)

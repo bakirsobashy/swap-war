@@ -92,7 +92,10 @@ godot --headless --path . --export-release "Web" build/web/index.html
 ## Credits
 
 - Platformer art: [Scribble Platformer](https://kenney.nl/assets/scribble-platformer) by [Kenney](https://kenney.nl) (CC0).
+- Weapon sprites, splats, the Notebook Doodle UI kit and the sound effects: [Kenney](https://kenney.nl) (CC0).
+- Music: Eric Matyas, [www.soundimage.org](https://soundimage.org).
 - Fonts: Patrick Hand and Cabin Sketch, under the SIL Open Font License (license files are next to the fonts in `Assets/ui/ui-2.0/scribble_ui/fonts/`).
+- Engine: [Godot](https://godotengine.org) (MIT). The in-game Credits screen also shows the engine's license and third-party notices.
 
 ## License
 

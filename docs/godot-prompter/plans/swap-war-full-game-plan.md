@@ -570,7 +570,7 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
 **Tasks:**
 1. Replace procedural placeholders with real SFX and music.
 2. Balance mixer levels.
-3. Add ducking for music during team-swap cue.
+3. Add ducking for music during team-swap cue. *(Done 2026-11-30 with 6.3.8: the swap jingle dips the music 9 dB and eases it back.)*
 
 ---
 
@@ -621,7 +621,7 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
    - Pick one, a dash or a block.
    - Add it to `Actor-Movement` and give it a touch button.
    - Teach the AI to use it, at least on the future harder difficulties.
-8. **Music.** Only `Street-Chaos.ogg` plays, everywhere (`AudioManager.DEFAULT_MUSIC_PATH`). `Street-Mayhem_Looping.ogg`, `Pixel-City-Cruising.ogg` and `Desert-Mayhem.ogg` are already in `Assets/audio/music/` and never used.
+8. **Music.** **Done 2026-11-30, guarded by `music_credits_probe`.** The menus play Pixel City Cruising. Each arena plays its own track: Flat plays Street Chaos, Pit plays Street Mayhem, and Hazards plays Desert Mayhem. The music crossfades between screens, and Play Again keeps the track going. The swap jingle ducks the music. *Original note:* only `Street-Chaos.ogg` plays, everywhere (`AudioManager.DEFAULT_MUSIC_PATH`). `Street-Mayhem_Looping.ogg`, `Pixel-City-Cruising.ogg` and `Desert-Mayhem.ogg` are already in `Assets/audio/music/` and never used.
    - Separate menu and match tracks, or a track per arena.
    - Fold in 5.6's ducking at the swap cue.
 9. **Onboarding.** How to Play is a static text panel (MainMenu `HelpPanel`), and the swap rule is what new players will find confusing. Add a guided first match or a practice mode: a stripped-down arena that walks through pickup, attack and one swap. The Vision Lock already lists this as a stretch goal.
@@ -636,7 +636,7 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
     - Key rebinding, for the keyboard and for gamepads once 6.2.4 lands.
     - Localization: English only today, so add a `TranslationServer` pass with the strings pulled out first.
 13. **Release basics.**
-    - A credits screen crediting the Kenney packs (CC0, credit as courtesy), the music and the UI kit.
+    - A credits screen crediting the Kenney packs (CC0, credit as courtesy), the music and the UI kit. **Done 2026-11-30:** a "credits" link on the main screen opens a scrolling card. It covers the developer, Kenney's art and sound effects, Eric Matyas' music, the fonts and Godot, plus the Godot licence and its third-party notices, which every shipped Godot game must include.
     - A check of the app icon and splash for web and Android.
     - The store page (5.1's itch.io page) with GIFs of the new VFX.
 
@@ -644,8 +644,8 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
 1. 6.1.1 colour-blind symbols: small, and protects the core mechanic. *(Done.)*
 2. 6.2.4 gamepad support: unblocks 6.2.5. *(Done.)*
 3. 6.1.2 fighter identity.
-4. 6.3.8 music: nearly free.
-5. 6.4.13 credits.
+4. 6.3.8 music: nearly free. *(Done.)*
+5. 6.4.13 credits. *(Done: the credits screen. The icon/splash check and the store page are still open.)*
 6. 6.1.3 swap scoring.
 7. The rest, with the **(scope)** items after their Open Decision is settled.
 
@@ -757,11 +757,11 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
 
 ## Next Immediate Actions
 
-*Refreshed 2026-11-30. The original list (main menu, main scene, Phase 1) is done, and so are PR #11's VFX, the desktop perf pass (5.3), the colour-blind team symbols (6.1.1) and gamepad support (6.2.4).*
+*Refreshed 2026-11-30. The original list (main menu, main scene, Phase 1) is done, and so are PR #11's VFX, the desktop perf pass (5.3), the colour-blind team symbols (6.1.1), gamepad support (6.2.4), music (6.3.8) and the credits screen (6.4.13).*
 
 1. **Final arenas and a follow camera (4.1).** The 62×62-tile arenas at 62 px don't fit the current fixed camera. A closer camera also makes the belly team symbols bigger on screen.
 2. **Settle Open Decision 3 (local multiplayer).** Gamepads now work for one player; 6.2.5 would add per-device input.
 3. **Device profiling (5.1 / 5.2 / 5.3):** a web build and a mid-range Android phone, with the same 4-fighter match.
-4. **Music (6.3.8) and credits (6.4.13):** both nearly free.
+4. **Swap scoring (6.1.3):** a betrayal bonus, team points banked at each swap, or new win modes. It needs a design decision first. *(Music (6.3.8) and the credits screen (6.4.13) are done.)*
 
 **Important:** No existing platform geometry, AI navigation waypoints, or TileMapLayer data in `Scenes/arena.tscn` will be edited without explicit permission. Platform-related work in Phase 2 is limited to fixing the `Actor-Movement.gd` layer-3 check while preserving current behavior.

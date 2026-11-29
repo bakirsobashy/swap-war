@@ -10,6 +10,7 @@ const AI_COUNT_MIN := 1
 @onready var help_panel: PanelContainer = %HelpPanel
 @onready var settings_panel: SettingsPanel = %SettingsPanel
 @onready var weapons_panel: WeaponsPanel = %WeaponsPanel
+@onready var credits_panel: CreditsPanel = %CreditsPanel
 @onready var weapons_btn: Button = %WeaponsBtn
 @onready var touch_layout_editor: Control = %TouchLayoutEditor
 
@@ -36,6 +37,7 @@ const AI_COUNT_MIN := 1
 	help_panel: %HelpBackBtn,
 	settings_panel: settings_panel.get_default_focus(),
 	weapons_panel: weapons_panel.get_default_focus(),
+	credits_panel: credits_panel.get_default_focus(),
 }
 
 var _ai_count := 3
@@ -60,6 +62,9 @@ func _ready() -> void:
 	_update_settings_ui()
 	quit_btn.visible = _can_quit()
 	_show_panel(main_panel)
+	credits_panel.back_requested.connect(_on_back_pressed)
+	if AudioManager:
+		AudioManager.play_menu_music()
 
 ## A browser tab can't close itself and iOS apps never quit themselves, so
 ## Quit only shows on desktop and Android.
@@ -105,6 +110,7 @@ func _show_panel(panel: Control) -> void:
 	help_panel.visible = false
 	settings_panel.visible = false
 	weapons_panel.visible = false
+	credits_panel.visible = false
 	touch_layout_editor.visible = false
 	panel.visible = true
 	# Drop focus left on a now-hidden button: the next nav press re-seeds it,
@@ -117,6 +123,10 @@ func _on_play_pressed() -> void:
 
 func _on_how_to_play_pressed() -> void:
 	_show_panel(help_panel)
+
+## The "credits" link in the main screen's corner.
+func _on_credits_pressed() -> void:
+	_show_panel(credits_panel)
 
 func _on_settings_pressed() -> void:
 	_show_panel(settings_panel)

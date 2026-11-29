@@ -120,6 +120,11 @@ func _start_match() -> void:
 			TeamManager._swap_timer.start()
 	_spawn_actors()
 	_show_countdown_display()
+	# The arena's own track (crossfades in from the menu's; Play Again asks
+	# for the same track and keeps it going).
+	var scene := get_tree().current_scene
+	if AudioManager and scene:
+		AudioManager.play_arena_music(scene.scene_file_path)
 
 func _get_match_duration() -> float:
 	if SettingsManager:
