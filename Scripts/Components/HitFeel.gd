@@ -142,6 +142,9 @@ const TUNING: Dictionary = {
 	# away along the blow (this many px/s of push on top of Shatter's pop).
 	"hat_fly_seconds": 0.9,
 	"hat_fly_push": 140.0,
+	# Bow (plan B2): the "full draw" glint at the arrow tip.
+	"full_draw_glint_size": 13.0,
+	"full_draw_glint_seconds": 0.3,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -479,6 +482,18 @@ func _hazard_at(pos: Vector2) -> Node2D:
 ## Seconds until a weapon's next glint (randomised so weapons don't sync).
 func next_glint_delay() -> float:
 	return randf_range(float(TUNING["glint_min"]), float(TUNING["glint_max"]))
+
+## A charged weapon reached full draw (the Bow): a glint at the arrow tip —
+## "let go now".
+func on_full_draw(weapon: Node2D) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var muzzle := weapon.get_node_or_null("Visuals/Muzzle") as Node2D
+	var pos := muzzle.global_position if muzzle else weapon.global_position
+	ImpactFX.glint(effects, pos, float(TUNING["full_draw_glint_size"]), float(TUNING["full_draw_glint_seconds"]))
 
 ## A thrown weapon: the swing-trail ribbon follows its spinning tip for as
 ## long as the throw is live (SwingTrail samples while is_thrown()), edged in

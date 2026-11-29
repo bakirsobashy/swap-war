@@ -8,6 +8,9 @@ const TRACER_LENGTH := 70.0
 const TRACER_WIDTH := 5.0
 const TRACER_INK_EXTRA := 3.0
 
+## A projectile with its own art (the Bow's arrow) draws at this scale.
+const CUSTOM_ART_SCALE := 0.75
+
 var _data: WeaponData = null
 var _source: Node = null
 var _velocity: Vector2 = Vector2.ZERO
@@ -15,20 +18,39 @@ var _life_timer: float = 0.0
 var _travelled: float = 0.0
 var _tracer: Line2D = null
 var _tracer_ink: Line2D = null
+## Gravity (px/s²) pulling the shot down — arrows arc; bolts fly straight.
+var _gravity: float = 0.0
+## Damage / knockback multiplier (a bow's draw).
+var _power: float = 1.0
 
 @onready var _sprite: Sprite2D = $Sprite2D
 
 
-func start(pos: Vector2, dir: Vector2, data: WeaponData, source: Node) -> void:
+## speed_scale / power: a charged weapon's draw (1 = a gun's full shot).
+func start(pos: Vector2, dir: Vector2, data: WeaponData, source: Node,
+		speed_scale: float = 1.0, power: float = 1.0) -> void:
 	global_position = pos
 	_data = data
 	_source = source
-	_velocity = dir.normalized() * data.projectile_speed
+	_velocity = dir.normalized() * data.projectile_speed * speed_scale
 	_life_timer = data.projectile_lifetime
-	rotation = dir.angle()
+	_gravity = data.projectile_gravity
+	_power = power
+	rotation = _velocity.angle()
 	_travelled = 0.0
+	if data.projectile_texture and _sprite:
+		_sprite.texture = data.projectile_texture
+		_sprite.scale = Vector2.ONE * CUSTOM_ART_SCALE
 	_make_tracer(_shooter_color())
 	_update_tracer()
+
+
+func get_velocity() -> Vector2:
+	return _velocity
+
+
+func get_power() -> float:
+	return _power
 
 
 func get_tracer() -> Line2D:
@@ -94,6 +116,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _gravity != 0.0:
+		_velocity.y += _gravity * delta
+		rotation = _velocity.angle()   # an arrow points where it flies
 	position += _velocity * delta
 	_travelled += _velocity.length() * delta
 	_update_tracer()
@@ -121,7 +146,7 @@ func _on_body_entered(body: Node) -> void:
 	var landed := false
 	var health := body.get_node_or_null("Components/Health") as Health
 	if health:
-		var final_damage := _data.damage
+		var final_damage := _data.damage * _power
 		var is_critical := randf() < _data.critical_chance
 		if is_critical:
 			final_damage *= 1.5
@@ -140,6 +165,6 @@ func _apply_knockback(body: Node) -> void:
 		return
 	var dir := _velocity.normalized()
 	if other_body.has_method("apply_knockback"):
-		other_body.apply_knockback(dir * _data.knockback)
+		other_body.apply_knockback(dir * _data.knockback * _power)
 	else:
-		other_body.apply_central_impulse(dir * _data.knockback)
+		other_body.apply_central_impulse(dir * _data.knockback * _power)

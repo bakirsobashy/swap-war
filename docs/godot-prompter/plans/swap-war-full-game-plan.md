@@ -430,7 +430,7 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
    - Enable damage on dropped/thrown weapons when impact velocity is high enough.
    - Add `thrown_by` field so thrower is not self-damaged.
    - Cap damage to avoid one-shot throws.
-2. **New weapons:** *(2026-11-29: a 14-sprite weapon pack arrived; the implementation plan is in `new-weapons.md`. Phase A is done: Dagger, Longsword, Axe, Hammer (stats only, the smash is Phase B4) and Pole. B1 throwing is done too: Drop throws, every weapon hurts on a fast hit, and the Throwing Axe exists. That covers item 1 below, thrown weapon damage.)*
+2. **New weapons:** *(2026-11-29: a 14-sprite weapon pack arrived; the implementation plan is in `new-weapons.md`. Phase A is done: Dagger, Longsword, Axe, Hammer (stats only, the smash is Phase B4) and Pole. B1 throwing is done too: Drop throws, every weapon hurts on a fast hit, and the Throwing Axe exists. That covers item 1 below, thrown weapon damage. B2 is done as well: the Bow, a charged weapon with arcing arrows and an AI that lobs.)*
    - **Hammer:** slow, high damage, high knockback, low durability.
    - **Dagger:** fast, low damage, high durability, quick attacks.
    - **Bomb / Grenade:** thrown AOE, explodes after short timer or on impact.

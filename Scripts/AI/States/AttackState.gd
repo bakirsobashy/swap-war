@@ -79,10 +79,27 @@ func physics_update(delta: float) -> String:
 ## Ranged duel: fire only with a clear lane and the gun on target; kite back
 ## when the enemy crowds inside half the stand-off distance.
 func _ranged_exchange(enemy: Node2D, dist: float) -> void:
-	if owner.ranged_shot_ready(enemy):
+	if owner.charged_armed():
+		_bow_exchange(enemy)
+	elif owner.ranged_shot_ready(enemy):
 		owner.wants_attack = true
 	if dist < owner.combat_standoff() * KITE_RATIO:
 		_kite_away(enemy)
+
+
+## Bow (plan B2): start drawing when the arc is clear and the bow is on it,
+## keep holding until the draw reaches the target for this distance, then
+## let go on a tick the shot is still good (bow_release_ok marks it as a
+## real release; any other let-go cancels the draw).
+func _bow_exchange(enemy: Node2D) -> void:
+	var bow = owner.weapon_holder.current_weapon
+	if bow.is_drawing():
+		if bow.get_draw_ratio() >= owner.bow_draw_target(enemy) and owner.bow_shot_ready(enemy):
+			owner.bow_release_ok = true
+		else:
+			owner.wants_attack = true
+	elif owner.bow_shot_ready(enemy):
+		owner.wants_attack = true
 
 
 ## Melee exchange: swing every tick the swing would land (the weapon paces

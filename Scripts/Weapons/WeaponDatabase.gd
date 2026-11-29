@@ -241,6 +241,30 @@ func _register_all() -> void:
 		"prefers_throw": true,
 	})
 
+	# Ranged: Bow (new-weapons plan B2) — charged: hold to draw, release to
+	# loose an arrow that arcs under gravity. damage / speed are a FULL draw;
+	# a quick tap fires at min_draw_share damage. Durability = arrows.
+	_register({
+		"weapon_name": "Bow",
+		"scene": "res://Scenes/Weapons/Bow.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_bow_drawn.png",
+		"category": "ranged",
+		"damage": 30.0,
+		"attack_cooldown": 0.3,
+		"critical_chance": 0.15,
+		"durability": 12,
+		"knockback": 320.0,
+		"attack_thrust_distance": 0.0,
+		"attack_thrust_duration": 0.0,
+		"projectile_speed": 1100.0,
+		"projectile_lifetime": 1.3,
+		"follow_offset": Vector2(16.0, -4.0),
+		"projectile_texture": "res://Assets/PNG/Weapons/weapon_arrow.png",
+		"projectile_gravity": 900.0,
+		"draw_time": 0.8,
+		"min_draw_share": 0.3,
+	})
+
 	# Ranged: Pistol
 	_register({
 		"weapon_name": "Pistol",
@@ -302,6 +326,14 @@ func _register(values: Dictionary) -> void:
 		d.throw_speed_mult = values["throw_speed_mult"]
 	if values.has("prefers_throw"):
 		d.prefers_throw = values["prefers_throw"]
+	if values.has("projectile_texture"):
+		d.projectile_texture = load(values["projectile_texture"]) as Texture2D
+	if values.has("projectile_gravity"):
+		d.projectile_gravity = values["projectile_gravity"]
+	if values.has("draw_time"):
+		d.draw_time = values["draw_time"]
+	if values.has("min_draw_share"):
+		d.min_draw_share = values["min_draw_share"]
 	d.texture = load(values["icon"]) as Texture2D
 	_data[d.weapon_name] = d
 	_order.append(d.weapon_name)

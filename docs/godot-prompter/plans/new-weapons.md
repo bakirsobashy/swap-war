@@ -1,6 +1,6 @@
 # Plan: the new weapon sprites (`Assets/new_items/`)
 
-**Status:** Phase A and B1 (throwing) implemented 2026-11-29; see the "as built" sections at the end. B2–B4 are planned. **Date:** 2026-11-29.
+**Status:** Phase A, B1 (throwing) and B2 (the Bow) implemented 2026-11-29; see the "as built" sections at the end. B3–B4 are planned. **Date:** 2026-11-29.
 
 ## What arrived
 
@@ -190,3 +190,50 @@ There are five new melee weapons, registered after the Fork. The registry now ho
 - the Throwing Axe: faster, and its 36 damage
 - the player's Drop_Weapon throws, and a death still drops gently
 - an AI with a Throwing Axe throws it, and an AI with a Sword never throws
+
+## B2 the Bow as built (2026-11-29)
+
+**Art:** the pack draws the bow set pointing **up**. It was baked into `Assets/PNG/Weapons/` rotated 90° clockwise, so it points right like the guns, and the bow reuses the ranged path with no special rotation:
+- `weapon_bow.png`: the resting bow, held vertical
+- `weapon_bow_drawn.png`: the drawn bow with the arrow nocked; this is also the card icon
+- `weapon_arrow.png`: the arrow, nose-first along +x
+
+**Projectiles** (`Projectile.gd`):
+- `start()` takes an optional `speed_scale` and `power`: the draw.
+- `WeaponData.projectile_texture` swaps the sprite (scale 0.75), and `projectile_gravity` makes it fall.
+- `rotation` follows the velocity every tick, so the arrow points where it flies, and the tracer trails it.
+- Damage and knockback multiply by `power`.
+- The Pistol and Rifle are unchanged: no texture, no gravity, power 1.
+
+**Bow** (`Bow.gd extends RangedWeapon`, `Bow.tscn`):
+- `WeaponData.draw_time` (0.8 s) makes it **charged**.
+- `set_trigger(pressed)`, every tick:
+  - pressed starts or continues a draw, if off cooldown and unbroken; the sprite swaps to the drawn bow and a creaking draw sound plays
+  - letting go of a draw looses an arrow
+- **A loosed arrow at draw `r`** (0..1) flies at `projectile_speed × lerp(0.45, 1, r)` (1100 px/s at full) with power `lerp(min_draw_share 0.3, 1, r)` (30 damage at full). A quick tap still fires, slower and weaker.
+- A full draw glints once at the arrow tip (`HitFeel.on_full_draw`).
+- After each arrow: one durability (12 arrows) and a 0.3 s cooldown. A release twang plays.
+- `cancel_draw()` un-draws without firing. Losing the holder (a throw, a drop, a death) cancels any draw.
+- `attack()` (the legacy press path) holds the trigger for one tick.
+
+**Input** (`Actor-Movement`):
+- A weapon with `set_trigger` gets `_get_attack_held()` every tick instead of `attack()` on the press.
+- **Players:** left mouse / the ATTACK touch button held (never through the HUD pause button). With Auto Attack on touch, the aim stick deflected, so the arrow looses when the thumb lifts.
+- **AI:** `wants_attack` held.
+
+**AI** (`AIController` + `AttackState._bow_exchange`):
+- **Draw target:** grows with distance (full at 650 px, at least 0.4), and is raised until a ballistic solution exists.
+- **Aim:** `bow_aim(enemy)` is the **low-arc** ballistic solution for that draw's speed (`static ballistic_dir(to, speed, g)`), or a 45° lob when even a full draw can't reach. `_publish_aim` rotates the sensors' aim onto it, so the aim error stays.
+- **Fire gate:** `bow_shot_ready(enemy)` needs the bow on the arc's aim (`FIRE_DOT_GATE`) and **`arc_clear`**, which samples the trajectory every 0.05 s against solid terrain. It's true only when the arc crosses the enemy's x within 40 px of its height, or meets terrain right at it. So hopeless lobs (an enemy out of reach) never fire. `ranged_shot_ready` routes charged weapons here.
+- **Drawing and loosing:** AttackState draws while the shot is good, keeps holding until the draw reaches the target, then lets go on a tick the shot is still good, marked with `bow_release_ok`. Any other let-go of a draw (a state change, the hazard escape) is **cancelled** by the controller instead of wasting an arrow.
+- **Known gap:** `los_blocked()` (hand the fight back to ApproachEnemy) still uses the straight 20 px lane. An arc over a low wall can be clear while the lane is blocked, and then the AI walks around anyway.
+
+**Probe:** `Tools/bow_probe.gd` checks:
+- the wiring
+- the draw: the drawn sprite, the ratio tracks held time and caps at 1, and one glint at full draw
+- loosing: speed and power at full draw, the quick tap slower and weaker, durability, the cooldown blocking a redraw
+- flight: arrows fall and point where they fly
+- a full-draw hit's damage and its credit
+- `cancel_draw` and a drop mid-draw fire nothing
+- the player's hold-and-release
+- the AI: the ballistic solution lands on a flat target, out of reach has no solution, no arrows at an unreachable enemy, and hits on a frozen enemy at about 260 and 470 px

@@ -54,5 +54,19 @@ extends Resource
 ## instead of closing to swing.
 @export var prefers_throw: bool = false
 
+## Ranged: the projectile's art (null = the default shot) and gravity
+## (px/s², 0 = a straight bolt). The Bow's arrows fall (plan B2).
+@export var projectile_texture: Texture2D = null
+@export var projectile_gravity: float = 0.0
+
+## Charged weapons (the Bow, plan B2): seconds to a full draw; 0 = fires on
+## the press like a gun. A quick release still fires, at min_draw_share of
+## the damage and MIN_SPEED_SHARE (Bow.gd) of the speed.
+@export var draw_time: float = 0.0
+@export var min_draw_share: float = 0.3
+
+func is_charged() -> bool:
+	return draw_time > 0.0
+
 func get_throw_damage() -> float:
 	return throw_damage if throw_damage >= 0.0 else damage

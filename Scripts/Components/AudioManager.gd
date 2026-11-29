@@ -53,6 +53,10 @@ const LIBRARY := {
 	&"pickup": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 10.0, "pitch": 0.1},
 	&"drop": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
 			"impactMetal_light_003", "impactMetal_light_004"], "gain_db": -2.0, "pitch": 0.1},
+	# Bow (plan B2): the draw is the blade-draw scrape pitched way down (a
+	# creaking string); the release is the blade whoosh pitched up (a twang).
+	&"bow_draw": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 4.0, "pitch": 0.04, "pitch_base": 0.6},
+	&"bow_release": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 2.0, "pitch": 0.06, "pitch_base": 1.4},
 	# A throw: the blade whoosh, pitched down (a heavier, slower swish).
 	&"throw": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 1.0, "pitch": 0.06, "pitch_base": 0.8},
 	# A weapon wearing out: the metal clank pitched down and louder than a
@@ -235,6 +239,13 @@ func play_pickup() -> void:
 
 func play_drop() -> void:
 	_play_event(&"drop", drop_sound)
+
+## The Bow starts a draw / looses an arrow.
+func play_bow_draw() -> void:
+	_play_event(&"bow_draw", null)
+
+func play_bow_release() -> void:
+	_play_event(&"bow_release", null)
 
 ## A weapon thrown (Drop_Weapon).
 func play_throw() -> void:
