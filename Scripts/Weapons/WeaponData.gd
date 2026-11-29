@@ -58,6 +58,12 @@ extends Resource
 ## (px/s², 0 = a straight bolt). The Bow's arrows fall (plan B2).
 @export var projectile_texture: Texture2D = null
 @export var projectile_gravity: float = 0.0
+## Ranged: a round hit area of this radius (px) instead of the default
+## bolt's thin box (the Staff's orb, plan B3); 0 = the default.
+@export var projectile_radius: float = 0.0
+## Ranged: tint the projectile's art in the shooter's team colour (white
+## art, ink outline — the Staff's orb).
+@export var projectile_tint_team: bool = false
 
 ## Charged weapons (the Bow, plan B2): seconds to a full draw; 0 = fires on
 ## the press like a gun. A quick release still fires, at min_draw_share of

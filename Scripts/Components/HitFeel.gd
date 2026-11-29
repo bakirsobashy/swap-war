@@ -145,6 +145,9 @@ const TUNING: Dictionary = {
 	# Bow (plan B2): the "full draw" glint at the arrow tip.
 	"full_draw_glint_size": 13.0,
 	"full_draw_glint_seconds": 0.3,
+	# Hammer smash (plan B4): the ground dust burst and the player's kick.
+	"smash_dust_per_side": 9,
+	"shake_smash": 0.35,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -482,6 +485,17 @@ func _hazard_at(pos: Vector2) -> Node2D:
 ## Seconds until a weapon's next glint (randomised so weapons don't sync).
 func next_glint_delay() -> float:
 	return randf_range(float(TUNING["glint_min"]), float(TUNING["glint_max"]))
+
+## The Hammer's smash hit the ground at `pos`: a big dust burst both ways
+## along it, and a camera kick when the player swung it.
+func on_smash(_weapon: Node2D, pos: Vector2, holder) -> void:
+	if not enabled:
+		return
+	var effects := _effects_for(_weapon)
+	if effects:
+		ImpactFX.dust(effects, pos, 1.0, int(TUNING["smash_dust_per_side"]))
+	if _is_player(holder):
+		shake(TUNING["shake_smash"])
 
 ## A charged weapon reached full draw (the Bow): a glint at the arrow tip —
 ## "let go now".

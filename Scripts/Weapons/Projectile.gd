@@ -41,6 +41,17 @@ func start(pos: Vector2, dir: Vector2, data: WeaponData, source: Node,
 	if data.projectile_texture and _sprite:
 		_sprite.texture = data.projectile_texture
 		_sprite.scale = Vector2.ONE * CUSTOM_ART_SCALE
+	if data.projectile_tint_team and _sprite:
+		_sprite.modulate = _shooter_color()
+	if data.projectile_radius > 0.0:
+		# A round hit area (the Staff's orb). Its own shape: the scene's box
+		# is shared by every bolt.
+		var cs := get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if cs:
+			var circle := CircleShape2D.new()
+			circle.radius = data.projectile_radius
+			cs.shape = circle
+			cs.position = Vector2.ZERO
 	_make_tracer(_shooter_color())
 	_update_tracer()
 
@@ -51,6 +62,15 @@ func get_velocity() -> Vector2:
 
 func get_power() -> float:
 	return _power
+
+
+## Hit radius when round (the Staff's orb), else 0.
+func get_hit_radius() -> float:
+	var cs := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if cs == null:
+		return 0.0
+	var circle := cs.shape as CircleShape2D
+	return circle.radius if circle else 0.0
 
 
 func get_tracer() -> Line2D:

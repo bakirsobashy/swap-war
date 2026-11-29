@@ -1,6 +1,6 @@
 # Plan: the new weapon sprites (`Assets/new_items/`)
 
-**Status:** Phase A, B1 (throwing) and B2 (the Bow) implemented 2026-11-29; see the "as built" sections at the end. B3–B4 are planned. **Date:** 2026-11-29.
+**Status:** all implemented 2026-11-29 (Phase A, B1 throwing, B2 Bow, B3 Staff, B4 Hammer smash); see the "as built" sections at the end. **Date:** 2026-11-29.
 
 ## What arrived
 
@@ -237,3 +237,36 @@ There are five new melee weapons, registered after the Fork. The registry now ho
 - `cancel_draw` and a drop mid-draw fire nothing
 - the player's hold-and-release
 - the AI: the ballistic solution lands on a flat target, out of reach has no solution, no arrows at an unreachable enemy, and hits on a frozen enemy at about 260 and 470 px
+
+## B3 Staff as built (2026-11-29)
+
+- **Art:** `weapon_staff.png`, baked rotated to point right with the flame head at the muzzle. `staff_orb.png` is generated: a white disc dimming toward the rim, with an ink outline.
+- **`Staff.gd extends RangedWeapon`:** the gun path as is. Everything else comes from the registry entry:
+  - stats: 24 damage, 0.9 s cooldown, 8 charges, knockback 700
+  - flight: 380 px/s for 0.9 s, about 340 px
+  - the orb: `projectile_texture` = the orb, `projectile_radius` 13 (a round hit area instead of the bolt's 20×7 box), `projectile_tint_team` (the orb takes the caster's colour; the ink outline stays dark under the tint)
+- **`Projectile.start`** swaps in its own `CircleShape2D` when `projectile_radius > 0`, because the scene's box is shared by every bolt. Pistol and Rifle bolts are unchanged.
+- **AI:** none needed. It fights with it like a gun (straight 20 px lane, muzzle gate), and the short range makes it stand closer.
+
+## B4 Hammer smash as built (2026-11-29)
+
+- **Overhead swing** (`Hammer.gd` overrides Sword's follow transform):
+  - **wind-up:** up to 100° above the aim over the first 35% of the 0.3 s window, easing out
+  - **slam:** down past the aim to 25° below, easing in
+  - "Up" is against the facing (`swing_angle(t)`).
+  - The blade still crosses the aim on the way down, so the reach / `can_hit` model holds. The roster probe's "one swing at the edge of reach lands one hit" passes unchanged.
+- **The smash** happens once per swing, at 85% of the window, if the hammer head (`HEAD_LOCAL`) is within 48 px of solid ground below it:
+  - **Shockwave:** a 220 × 70 px box along that ground hits every fighter in it for 40% of the damage (13.6), with a pop up and away (55% knockback). It never hits the swinger, its teammates, or anyone the blade already hit this swing.
+  - **Feel:** `HitFeel.on_smash` makes a full-strength dust burst both ways along the ground, and a camera kick for the player's smash. `AudioManager.play_smash` is the heavy punch at pitch 0.55.
+  - **Nothing happens** when the slam ends in the air. Swinging level or downward slams the ground; aiming well up doesn't.
+- **AI:** unchanged. It swings on `can_hit`, and the smash is a bonus.
+
+**Probe:** `Tools/staff_hammer_probe.gd` checks:
+- **Staff:** the orb (art, team tint, round radius, slow and straight), its hit damage, pistol bolts unchanged, and an AI caster's hit.
+- **Hammer:** the overhead arc (above, then past the aim).
+- **Smash:**
+  - an enemy beside it, out of swing reach, takes exactly the shock share once
+  - a far enemy, a teammate and the swinger take nothing
+  - ground dust, and the camera kick only for the player
+  - a blade-hit victim isn't hit twice
+  - a mid-air slam does nothing

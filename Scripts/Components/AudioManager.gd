@@ -57,6 +57,9 @@ const LIBRARY := {
 	# creaking string); the release is the blade whoosh pitched up (a twang).
 	&"bow_draw": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 4.0, "pitch": 0.04, "pitch_base": 0.6},
 	&"bow_release": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 2.0, "pitch": 0.06, "pitch_base": 1.4},
+	# Hammer smash (plan B4): the heavy punch pitched way down (a ground slam).
+	&"smash": {"clips": ["impactPunch_heavy_000", "impactPunch_heavy_001", "impactPunch_heavy_002",
+			"impactPunch_heavy_003", "impactPunch_heavy_004"], "gain_db": 4.0, "pitch": 0.05, "pitch_base": 0.55},
 	# A throw: the blade whoosh, pitched down (a heavier, slower swish).
 	&"throw": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 1.0, "pitch": 0.06, "pitch_base": 0.8},
 	# A weapon wearing out: the metal clank pitched down and louder than a
@@ -239,6 +242,10 @@ func play_pickup() -> void:
 
 func play_drop() -> void:
 	_play_event(&"drop", drop_sound)
+
+## The Hammer's smash hits the ground.
+func play_smash() -> void:
+	_play_event(&"smash", null)
 
 ## The Bow starts a draw / looses an arrow.
 func play_bow_draw() -> void:

@@ -265,6 +265,29 @@ func _register_all() -> void:
 		"min_draw_share": 0.3,
 	})
 
+	# Ranged: Staff (new-weapons plan B3) — a magic orb: slow, big, short
+	# range, hard shove. Few charges. The orb is tinted in the caster's
+	# colour.
+	_register({
+		"weapon_name": "Staff",
+		"scene": "res://Scenes/Weapons/Staff.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_staff.png",
+		"category": "ranged",
+		"damage": 24.0,
+		"attack_cooldown": 0.9,
+		"critical_chance": 0.10,
+		"durability": 8,
+		"knockback": 700.0,
+		"attack_thrust_distance": 0.0,
+		"attack_thrust_duration": 0.0,
+		"projectile_speed": 380.0,
+		"projectile_lifetime": 0.9,
+		"follow_offset": Vector2(20.0, -4.0),
+		"projectile_texture": "res://Assets/PNG/Weapons/staff_orb.png",
+		"projectile_radius": 13.0,
+		"projectile_tint_team": true,
+	})
+
 	# Ranged: Pistol
 	_register({
 		"weapon_name": "Pistol",
@@ -330,6 +353,10 @@ func _register(values: Dictionary) -> void:
 		d.projectile_texture = load(values["projectile_texture"]) as Texture2D
 	if values.has("projectile_gravity"):
 		d.projectile_gravity = values["projectile_gravity"]
+	if values.has("projectile_radius"):
+		d.projectile_radius = values["projectile_radius"]
+	if values.has("projectile_tint_team"):
+		d.projectile_tint_team = values["projectile_tint_team"]
 	if values.has("draw_time"):
 		d.draw_time = values["draw_time"]
 	if values.has("min_draw_share"):
