@@ -77,6 +77,8 @@ func _equip_weapon(weapon: WeaponBase) -> void:
 	weapon.pick_up(_actor, _socket)
 	if AudioManager:
 		AudioManager.play_pickup()
+	if HitFeel:
+		HitFeel.on_weapon_pickup(weapon, _actor)
 
 
 ## Pick up the closest pickable weapon already overlapping the PickupArea.

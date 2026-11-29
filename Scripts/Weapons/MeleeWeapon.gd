@@ -45,6 +45,8 @@ func attack() -> void:
 
 	if AudioManager:
 		AudioManager.play_melee_attack()
+	if HitFeel:
+		HitFeel.on_swing(self, _holder)
 
 	# body_entered only fires on overlap BEGIN, so an enemy already touching
 	# the blade would never be hit. Strike what the hitbox overlaps now;
@@ -221,8 +223,7 @@ func _try_hit(body: Node) -> void:
 	if not health.take_damage(final_damage, _holder, dir, is_critical):
 		return
 	_apply_knockback(body, dir)
-	if AudioManager:
-		AudioManager.play_hit()
+	# The hit sound plays from HitFeel.on_hit (crit / AI-vs-AI aware).
 	_lose_durability(1)
 
 

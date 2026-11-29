@@ -45,6 +45,11 @@ const KNOCKBACK_MAX_SPEED: float = 600.0
 var _stun_timer: float = 0.0
 var _pending_knockback: Vector2 = Vector2.ZERO
 
+## Fastest downward speed since leaving the ground (px/s): the landing dust
+## scales with it (HitFeel.on_land). The landing tick itself has already
+## lost most of its fall speed to the contact, so it's tracked in the air.
+var _air_fall_speed: float = 0.0
+
 ## The arena's touch controls layer, resolved lazily. Kept untyped so the
 ## duck-typed get_aim_stick_value() call needs no class_name dependency.
 var _touch_controls = null
@@ -79,6 +84,8 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		state.apply_central_impulse(_pending_knockback)
 		_pending_knockback = Vector2.ZERO
 	_update_ground_state(state)
+	if not _is_grounded:
+		_air_fall_speed = maxf(_air_fall_speed, state.linear_velocity.y)
 	_apply_run_force(state)
 	_apply_jump(state)
 	_apply_friction(state)
@@ -373,12 +380,18 @@ func _apply_jump(state: PhysicsDirectBodyState2D) -> void:
 		state.apply_central_impulse(Vector2(0.0, -jump_impulse))
 		_is_grounded = false
 		_jump_grace = JUMP_GROUND_GRACE
+		_air_fall_speed = 0.0
 		if AudioManager:
 			AudioManager.play_jump()
+		if HitFeel:
+			HitFeel.on_jump(self)
 	elif not _was_grounded and _is_grounded:
 		# Landed this physics step (was in air last step, on ground now).
 		if AudioManager:
 			AudioManager.play_land()
+		if HitFeel:
+			HitFeel.on_land(self, _air_fall_speed)
+		_air_fall_speed = 0.0
 
 func _update_attack() -> void:
 	if not _weapon_holder:

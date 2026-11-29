@@ -2,6 +2,8 @@ extends Node
 
 signal score_changed(actor: Node, score: int)
 signal match_won(winner: Node, score: int)
+## A point was earned (not a reset): HitFeel pops the "+1" chip on it.
+signal point_scored(actor: Node, amount: int)
 
 @export var score_to_win: int = 10
 @export var track_score: bool = true
@@ -38,6 +40,8 @@ func add_score(actor: Node, amount: int = 1) -> void:
 		register_actor(actor)
 	_scores[actor] += amount
 	score_changed.emit(actor, _scores[actor])
+	if amount > 0:
+		point_scored.emit(actor, amount)
 
 	if track_score and _scores[actor] >= score_to_win:
 		match_won.emit(actor, _scores[actor])

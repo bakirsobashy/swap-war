@@ -25,9 +25,18 @@ func _ready() -> void:
 	_noise.frequency = 1.0
 
 func add_trauma(amount: float) -> void:
+	if not shake_allowed():
+		return
 	trauma = clampf(trauma + amount, 0.0, 1.0)
 
+## The Settings "Screen Shake" toggle (accessibility). Read live, so turning it
+## off from the pause menu stops a shake already in flight.
+func shake_allowed() -> bool:
+	return not SettingsManager or SettingsManager.screen_shake_enabled
+
 func _process(delta: float) -> void:
+	if trauma > 0.0 and not shake_allowed():
+		trauma = 0.0
 	if trauma <= 0.0:
 		if offset != Vector2.ZERO:
 			offset = Vector2.ZERO

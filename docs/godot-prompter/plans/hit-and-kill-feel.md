@@ -1,6 +1,6 @@
 # Plan: hit & kill feel (impact juice + persistent kill stains)
 
-**Status:** phases 1–2 implemented (phase 2 on 2026-11-29); phase 3 planned. **Date:** 2026-10-30.
+**Status:** all three phases implemented (phases 2–3 on 2026-11-29). **Date:** 2026-10-30.
 
 **Decisions (2026-10-30):** stains use the **victim's** colour; off-map deaths get an **edge splash, no stain**; hit-stop is **player-involved only**; the screen-shake toggle ships with the phase 3 settings work (phase 1 shake is gated to the player's fights and kept modest). Splat Pack lives at `Assets/vfx/PNG/`.
 
@@ -218,4 +218,24 @@ New `Tools/hit_feel_probe.gd`, added to `run_probes.ps1` and to the CLAUDE.md pr
 - **Impact star:** `ImpactFX.impact_star`. A 7-point white star with an ink outline, built from Polygon2D + Line2D (no script). It sits `contact_inset` (18 px) back from the victim's centre, toward the attacker, at z 11, over the blade. It pops in with TRANS_BACK, holds, and frees itself. It lives 0.06 s with radius 22, or 0.1 s with radius 34 on a crit.
 - **Crit number:** `FloatingNumber.start(..., is_critical)` reads "N!", pops in from 2.2× and rests at 1.35×.
 - Every number lives in `HitFeel.TUNING` (`punch_strength`, `hit_drops`, `star_radius`, …). The shape constants live in `Actor_Body.gd` / `ImpactFX.gd`.
-- `hit_feel_probe` section F covers it. The probe's real-clock waits now add one process frame, so a frame that stalls past the deadline can't check before HitFeel's restore has run.
+- `hit_feel_probe` section F covers it.
+  - **Probe waits use the wall clock.** `_real()` waits on `Time.get_ticks_msec`, the same clock HitFeel's restore uses, plus one frame. A SceneTreeTimer, even with `ignore_time_scale`, counts frame deltas, and headless frame deltas don't track the wall clock while time is scaled. In one run a "0.25 s" wait returned 3 ms after the hit, mid-freeze. That was the intermittent "time restored" failure.
+
+## Phase 3 as built (2026-11-29)
+
+- **Hit audio comes from `HitFeel.on_hit`.** It calls `AudioManager.play_hit(is_critical, involves_player)`. `MeleeWeapon` and `Projectile` no longer play the hit sound themselves.
+  - **Crits** play the `crit` event: the heavy punches at pitch 0.85.
+  - **AI-vs-AI hits** play `AI_HIT_GAIN_DB` (-6 dB) quieter.
+  - **Voice cap:** at most `MAX_HIT_VOICES` (4) hit/crit/wall voices play at once. Past the cap, an AI-only hit is skipped and a player-involved one steals the oldest voice.
+- **Projectile impacts that don't land** play the new `wall` thud: impactSoft at -9 dB and pitch 1.2 (`play_wall_hit`). That covers walls and targets that are dead or invulnerable after respawning.
+- **Deaths** layer the heavy punch over a low `death_thump` (impactSoft at pitch 0.6).
+- **No new clips.** The Kenney packs have no splat and no dedicated crit sound, so the new events reshape the existing clips with gain and pitch (`pitch_base` is a new optional LIBRARY key). Real splat and crit clips would be a drop-in LIBRARY change.
+- **"+1" chip:** `Scripts/FX/KillChip.gd`, spawned by `HitFeel.on_point_scored` on the new `ScoreManager.point_scored(actor, amount)` signal. Because it hangs off the score, it shows only when a point is actually credited: never on a team kill, a self-kill or a hazard death.
+  - It uses Cabin Sketch in the killer's team colour with an ink outline. The size is 50, or 72 when the player scored (world units).
+  - It pops in from 1.7×, rides 120 px above the killer while rising 34 px, then fades over the last 40% of 0.9 s.
+- **Scoreboard bump:** `HUD._bump_row` scales the scorer's row to 1.15 with its pivot on the left edge, and settles over 0.3 s. It runs in pause-process mode, so the winning point's bump finishes behind the post-round menu. Only a gain bumps; a reset doesn't.
+- **Screen Shake setting:** `SettingsManager.screen_shake_enabled` (default on) is saved in `[ui]` and included in the Settings DEFAULTS. Its toggle row sits in the shared `SettingsPanel`, so both the main menu and the pause menu show it. `ArenaCamera.shake_allowed()` reads the setting live: when off, trauma is ignored, and a shake already running stops at once. Hit-stop is unaffected.
+- **Probes:**
+  - `hit_feel_probe` section G covers the shake toggle, the hit audio wiring, the chip and the bump.
+  - `audio_probe` covers the gains, the crit and wall sets, the voice cap and the two-layer death.
+  - `menu_probe` checks that the Settings row mirrors the setting.

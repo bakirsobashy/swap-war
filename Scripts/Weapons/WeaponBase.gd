@@ -25,6 +25,12 @@ var _pickup_allowed_at_msec: int = 0
 
 const PICKUP_DELAY_SEC := 0.5
 
+## Landing puff (HitFeel.on_weapon_landed): the downward speed of the last
+## physics step this free weapon spent touching nothing.
+var _air_speed: float = 0.0
+## Seconds until this weapon's next pickable glint (HitFeel.on_weapon_glint).
+var _glint_timer: float = 0.0
+
 const GROUND_MASK: int = CollisionConfig.MASK_GROUND_WEAPON  # World + Weapons: ground weapons collide with level and each other.
 const HELD_MASK: int = CollisionConfig.LAYER_WORLD | CollisionConfig.LAYER_ACTORS  # World + other actors: held weapons physically shove actors (no damage — melee hits come from the HitBox during a swing). The holder is excluded via collision exception; other weapons are never touched.
 const GROUND_LAYER: int = CollisionConfig.LAYER_WEAPONS  # Layer 4 (Weapons), same as the weapon scenes.
@@ -51,6 +57,39 @@ func _ready() -> void:
 
 	WeaponSpawner.register_weapon()
 	tree_exiting.connect(_on_tree_exiting)
+	_glint_timer = HitFeel.next_glint_delay() if HitFeel else 3.0
+
+
+## Landing detection for the dust puff, free weapons only: falling with no
+## contact records the speed; the first step that touches something reports
+## it (HitFeel filters by speed, so resting and rolling contacts stay quiet).
+func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
+	if _held:
+		_air_speed = 0.0
+		return
+	if state.get_contact_count() == 0:
+		_air_speed = maxf(state.linear_velocity.y, 0.0)
+		return
+	if _air_speed > 0.0:
+		var speed := _air_speed
+		_air_speed = 0.0
+		if HitFeel:
+			HitFeel.on_weapon_landed(self, speed, state.get_contact_local_position(0))
+
+
+## Pickable glint: a twinkle every few seconds while the weapon lies free,
+## at rest, and can be picked up right now (never during a fresh drop's
+## pickup cooldown — the glint says "grab me").
+func _process(delta: float) -> void:
+	if _held or not visible or not can_be_picked_up():
+		return
+	if linear_velocity.length() > (HitFeel.TUNING["glint_rest_speed"] if HitFeel else 40.0):
+		return
+	_glint_timer -= delta
+	if _glint_timer <= 0.0:
+		_glint_timer = HitFeel.next_glint_delay() if HitFeel else 3.0
+		if HitFeel:
+			HitFeel.on_weapon_glint(self)
 
 
 func _on_tree_exiting() -> void:

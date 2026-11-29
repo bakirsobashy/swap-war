@@ -1,0 +1,237 @@
+extends SceneTree
+
+## Headless probe for the weapon drop / pickup VFX
+## (docs/godot-prompter/plans/weapon-fx.md). ArenaHazards with the AI off,
+## the swap timer stopped, the spawner's own waves off and stray weapons
+## purged; weapons are spawned through the real WeaponSpawner.spawn_weapon.
+##
+##   A. A sky drop poofs where it appears and its sprite grows in from small
+##      back to exactly its rest scale.
+##   B. It lands with a dust puff at the contact point; a weapon set down
+##      gently (barely falling) lands with none.
+##   C. A pickup flashes the weapon's Visuals bright and back to exactly
+##      white, and pops a ring in the picker's colour that rides with the
+##      weapon.
+##   D. A free, resting, pickable weapon glints within the glint interval; a
+##      held weapon and one still in its fresh-drop pickup cooldown never do.
+##   E. HitFeel's master switch silences all of it.
+##
+## `-s` discipline: runtime load() only, untyped vars, no game-class
+## annotations, autoloads via guarded /root paths.
+
+var _fails: int = 0
+var hf = null
+var dust_color: Color = Color.WHITE
+
+func _init() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	hf = root.get_node_or_null("/root/HitFeel")
+	var tm = root.get_node_or_null("/root/TeamManager")
+	_check(hf != null and tm != null, "HitFeel + TeamManager autoloads present")
+	if hf == null or tm == null:
+		quit(1)
+		return
+	tm._swap_timer.stop()
+	var audio = root.get_node_or_null("/root/AudioManager")
+	if audio:
+		audio.sfx_enabled = false
+	dust_color = load("res://Scripts/FX/ImpactFX.gd").DUST_COLOR
+	await _probe(tm)
+	hf.enabled = true
+	var verdict := "ALL PASS"
+	if _fails > 0:
+		verdict = "%d FAILURES" % _fails
+	print("\n=== weapon_fx_probe: %s ===" % verdict)
+	quit(1 if _fails > 0 else 0)
+
+func _check(ok: bool, what: String) -> void:
+	print("  %s: %s" % ["PASS" if ok else "FAIL", what])
+	if not ok:
+		_fails += 1
+
+func _physics(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func _real(seconds: float) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		await process_frame
+
+func _palette(team: int) -> Color:
+	return load("res://Scripts/Components/TeamPalette.gd").color(team)
+
+## Effects children not in the `before` snapshot (by identity).
+func _new(effects, before: Array) -> Array:
+	var out: Array = []
+	for c in effects.get_children():
+		if not before.has(c) and not c.is_queued_for_deletion():
+			out.append(c)
+	return out
+
+func _dust(nodes: Array) -> Array:
+	var out: Array = []
+	for c in nodes:
+		if c is CPUParticles2D and c.color.is_equal_approx(dust_color) and not is_equal_approx(c.spread, 180.0):
+			out.append(c)
+	return out
+
+func _poofs(nodes: Array) -> Array:
+	var out: Array = []
+	for c in nodes:
+		if c is CPUParticles2D and c.color.is_equal_approx(dust_color) and is_equal_approx(c.spread, 180.0):
+			out.append(c)
+	return out
+
+## Glint stars: a Polygon2D + Line2D pair with 8 outline points (4 spikes).
+func _glints(nodes: Array) -> Array:
+	var out: Array = []
+	for c in nodes:
+		if c.get_child_count() == 2 and c.get_child(0) is Polygon2D and c.get_child(0).polygon.size() == 8:
+			out.append(c)
+	return out
+
+func _rings(nodes: Array) -> Array:
+	var out: Array = []
+	for c in nodes:
+		if c.has_method("get_target"):
+			out.append(c)
+	return out
+
+func _probe(tm) -> void:
+	var inst = load("res://Scenes/Arenas/ArenaHazards.tscn").instantiate()
+	var spawner = inst.get_node_or_null("WeaponSpawner")
+	if spawner:
+		spawner.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(inst)
+	current_scene = inst
+	await _physics(2)
+	tm._swap_timer.stop()
+	for w in get_nodes_in_group("weapons"):
+		w.queue_free()
+	await _physics(2)
+	var effects = inst.get_node("Effects")
+	_check(spawner != null, "the arena has a WeaponSpawner")
+	if spawner == null:
+		return
+
+	print("\n=== A: sky drop ===")
+	var before: Array = effects.get_children()
+	var drop_pos := Vector2(-450.0, -250.0)
+	var weapon = spawner.spawn_weapon(drop_pos)
+	await process_frame
+	await process_frame
+	_check(weapon != null and weapon.is_inside_tree(), "A: the spawner drops a weapon")
+	if weapon == null:
+		return
+	var sprite = weapon.get_node("Visuals/Sprite2D")
+	var rest_scale := Vector2.ONE   # every weapon sprite rests at scale 1
+	var poofs := _poofs(_new(effects, before))
+	_check(poofs.size() == 1 and poofs[0].global_position.distance_to(drop_pos) < 30.0,
+			"A: it poofs where it appears (the spawner ran the hook)")
+	# Headless frame deltas outrun the wall clock, so by the next frame the
+	# grow-in can already be overshooting: read the start scale synchronously.
+	await _real(0.5)
+	hf.on_weapon_spawned(weapon)
+	_check(sprite.scale.x < 0.3, "A: its sprite starts small (%.2f)" % sprite.scale.x)
+	await _real(0.5)
+	_check(sprite.scale.is_equal_approx(rest_scale), "A: and grows in to exactly its rest scale (%s)" % sprite.scale)
+
+	print("\n=== B: landing ===")
+	var landed := false
+	var landing_dust: Array = []
+	for i in 240:
+		await physics_frame
+		landing_dust = _dust(_new(effects, before))
+		if not landing_dust.is_empty():
+			landed = true
+			break
+	_check(landed and landing_dust.size() == 2, "B: the sky drop lands with a dust puff (%d emitters)" % landing_dust.size())
+	if landed:
+		var floor_y := 128.0
+		_check(absf(landing_dust[0].global_position.y - floor_y) < 30.0,
+				"B: at the contact point on the floor (y %.0f)" % landing_dust[0].global_position.y)
+	await _real(0.6)
+
+	# Set it down gently: a couple of px above where it rests.
+	before = effects.get_children()
+	weapon.global_position += Vector2(0.0, -3.0)
+	weapon.linear_velocity = Vector2.ZERO
+	await _physics(40)
+	_check(_dust(_new(effects, before)).is_empty(), "B: a gentle set-down lands with no dust")
+
+	print("\n=== D: glint ===")
+	weapon.linear_velocity = Vector2.ZERO
+	weapon._pickup_allowed_at_msec = 0
+	weapon._glint_timer = 0.05
+	before = effects.get_children()
+	await _real(0.3)
+	var glints := _glints(_new(effects, before))
+	_check(glints.size() >= 1, "D: a free, resting, pickable weapon glints")
+	if glints.size() >= 1:
+		var sp = weapon.get_node("Visuals/Sprite2D")
+		var local: Vector2 = sp.global_transform.affine_inverse() * glints[0].global_position
+		_check(sp.get_rect().grow(2.0).has_point(local), "D: the glint sits on the weapon's sprite")
+	# Fresh-drop cooldown: no glint while it can't be picked up.
+	weapon._pickup_allowed_at_msec = Time.get_ticks_msec() + 60000
+	weapon._glint_timer = 0.05
+	before = effects.get_children()
+	await _real(0.4)
+	_check(_glints(_new(effects, before)).is_empty(), "D: no glint during the pickup cooldown")
+	weapon._pickup_allowed_at_msec = 0
+
+	print("\n=== C: pickup ===")
+	var actor = load("res://Scenes/actor.tscn").instantiate()
+	actor.get_node("AIController").is_ai = false
+	actor.position = weapon.global_position + Vector2(0.0, -40.0)
+	inst.get_node("Actors").add_child(actor)
+	actor.get_node("Components/TeamMember").team_id = 3
+	await _physics(2)
+	actor.get_node("PickupArea").set_deferred("monitoring", false)
+	if actor.get_node("WeaponHolder").current_weapon != null:
+		actor.get_node("WeaponHolder").drop_weapon(false)
+		await _physics(2)
+	before = effects.get_children()
+	actor.get_node("WeaponHolder")._equip_weapon(weapon)
+	var visuals = weapon.get_node("Visuals")
+	_check(visuals.modulate.r > 1.5, "C: the pickup flashes the weapon bright (%.2f)" % visuals.modulate.r)
+	var rings := _rings(_new(effects, before))
+	_check(rings.size() == 1 and rings[0].color.is_equal_approx(_palette(3)) and rings[0].get_target() == weapon,
+			"C: a ring in the picker's colour pops around the weapon")
+	await _physics(4)
+	if rings.size() == 1 and is_instance_valid(rings[0]):
+		_check(rings[0].global_position.distance_to(weapon.global_position) < 1.0, "C: the ring rides along with the weapon")
+	await _real(0.5)
+	_check(visuals.modulate == Color.WHITE, "C: the flash fades back to exactly white")
+	_check(_rings(_new(effects, before)).is_empty(), "C: the ring frees itself")
+
+	# Held: never glints.
+	weapon._glint_timer = 0.05
+	before = effects.get_children()
+	await _real(0.4)
+	_check(_glints(_new(effects, before)).is_empty(), "D: a held weapon never glints")
+
+	print("\n=== E: master switch ===")
+	actor.get_node("WeaponHolder").drop_weapon(false)
+	await _physics(5)
+	hf.enabled = false
+	before = effects.get_children()
+	var w2 = spawner.spawn_weapon(Vector2(-350.0, -250.0))
+	await process_frame
+	await process_frame
+	var w2_sprite_scale: Vector2 = w2.get_node("Visuals/Sprite2D").scale if w2 else Vector2.ZERO
+	for i in 120:
+		await physics_frame
+	weapon._pickup_allowed_at_msec = 0
+	weapon._glint_timer = 0.05
+	await _real(0.3)
+	actor.get_node("WeaponHolder")._equip_weapon(w2)
+	var any_fx := _new(effects, before)
+	_check(any_fx.is_empty() and w2_sprite_scale.is_equal_approx(Vector2.ONE) and visuals.modulate == Color.WHITE,
+			"E: master switch off -> no poof, grow-in, dust, glint, flash or ring (%d effects)" % any_fx.size())
+	hf.enabled = true
+
+	inst.queue_free()
+	await physics_frame
