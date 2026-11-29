@@ -20,6 +20,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/UI/SettingsPanel.tscn" id="19_settings_panel"]
 [ext_resource type="Texture2D" path="res://Assets/ui/ui-2.0/scribble_ui/x1/icons/restart.png" id="20_reset"]
 [ext_resource type="PackedScene" path="res://Scenes/UI/WeaponsPanel.tscn" id="21_weapons_panel"]
+[ext_resource type="PackedScene" path="res://Scenes/UI/CreditsPanel.tscn" id="22_credits_panel"]
 
 [node name="MainMenu" type="CanvasLayer" unique_id=553296457]
 script = ExtResource("1_main0")
@@ -244,6 +245,26 @@ tooltip_text = "Music"
 theme_type_variation = &"IconButton"
 icon = ExtResource("16_music_on")
 icon_alignment = 1
+
+[node name="CreditsBtn" type="Button" parent="Root/MainPanel" unique_id=930100150]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -66.0
+offset_right = -28.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
+tooltip_text = "Who made this game"
+theme_override_colors/font_color = Color(0.360784, 0.360784, 0.360784, 1)
+theme_override_font_sizes/font_size = 26
+text = "credits"
+flat = true
 
 [node name="Center" type="CenterContainer" parent="Root" unique_id=930100020]
 layout_mode = 1
@@ -747,12 +768,49 @@ theme_type_variation = &"HintLabel"
 text = "win: reach the score target, or have the most kills when time runs out"
 autowrap_mode = 3
 
+[node name="PadHeader" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules" unique_id=930100140]
+layout_mode = 2
+theme_type_variation = &"SubHeaderLabel"
+theme_override_font_sizes/font_size = 24
+text = "gamepad"
+
+[node name="PadKeys" type="GridContainer" parent="Root/Center/HelpPanel/VBox/Columns/Rules" unique_id=930100141]
+layout_mode = 2
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="K1" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100142]
+layout_mode = 2
+theme_type_variation = &"KeyLabel"
+text = "sticks"
+
+[node name="V1" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100143]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "move / aim (push down to drop)"
+
+[node name="K2" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100144]
+layout_mode = 2
+theme_type_variation = &"KeyLabel"
+text = "A · RT · RB · Start"
+
+[node name="V2" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100145]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "jump · attack · throw · pause"
+
 [node name="BottomSpacer" type="Control" parent="Root/Center/HelpPanel/VBox" unique_id=1158831901]
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
 mouse_filter = 2
 
 [node name="SettingsPanel" parent="Root/Center" unique_id=1285881015 instance=ExtResource("19_settings_panel")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="CreditsPanel" parent="Root/Center" unique_id=930100151 instance=ExtResource("22_credits_panel")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
@@ -768,6 +826,8 @@ unique_name_in_owner = true
 [connection signal="pressed" from="Root/MainPanel/Buttons/SettingsBtn" to="." method="_play_click"]
 [connection signal="pressed" from="Root/MainPanel/Buttons/QuitBtn" to="." method="_on_quit_pressed"]
 [connection signal="pressed" from="Root/MainPanel/Buttons/QuitBtn" to="." method="_play_click"]
+[connection signal="pressed" from="Root/MainPanel/CreditsBtn" to="." method="_on_credits_pressed"]
+[connection signal="pressed" from="Root/MainPanel/CreditsBtn" to="." method="_play_click"]
 [connection signal="pressed" from="Root/MainPanel/Corner/CornerSound" to="." method="_on_sfx_toggle_pressed"]
 [connection signal="pressed" from="Root/MainPanel/Corner/CornerSound" to="." method="_play_click"]
 [connection signal="pressed" from="Root/MainPanel/Corner/CornerMusic" to="." method="_on_music_toggle_pressed"]

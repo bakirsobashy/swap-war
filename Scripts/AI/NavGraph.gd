@@ -787,6 +787,10 @@ func route(from_id: int, to_id: int, dest_x: float, risk_weight := 1.0,
 func has_path(from_id: int, to_id: int, risk_weight := 1.0) -> bool:
 	return NavAStarScript.has_path(self, from_id, to_id, risk_weight)
 
+## Route cost to every reachable platform (one Dijkstra pass): id -> cost.
+func costs_from(from_id: int, risk_weight := 1.0) -> Dictionary:
+	return NavAStarScript.costs_from(self, from_id, risk_weight)
+
 ## Human-readable dump for probes and editor debugging.
 func dump() -> String:
 	var lines: Array = []

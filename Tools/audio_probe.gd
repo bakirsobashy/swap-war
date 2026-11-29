@@ -106,7 +106,8 @@ func _clear_voices(audio) -> void:
 func _player_count(audio) -> int:
 	var n := 0
 	for c in audio.get_children():
-		if c is AudioStreamPlayer and not c.is_queued_for_deletion() and c.name != "MusicPlayer":
+		# Music players (MusicPlayer, a crossfade's MusicFadingOut) aren't SFX.
+		if c is AudioStreamPlayer and not c.is_queued_for_deletion() and not String(c.name).begins_with("Music"):
 			n += 1
 	return n
 

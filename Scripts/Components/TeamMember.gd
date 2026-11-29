@@ -69,6 +69,11 @@ func _update_visuals() -> void:
 	if hand_sprite and hand_tex:
 		hand_sprite.texture = hand_tex
 
+	# The belly's team symbol (colour-blind support).
+	var visual_body := actor.get_node_or_null("VisualBody")
+	if visual_body and visual_body.has_method("set_team_symbol"):
+		visual_body.set_team_symbol(team_id)
+
 	var health := actor.get_node_or_null("Components/Health")
 	if health and health.has_method("refresh_bar_color"):
 		health.refresh_bar_color()

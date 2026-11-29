@@ -26,6 +26,18 @@ var _wave_timer: float = 0.0
 func _ready() -> void:
 	_wave_timer = wave_interval
 	_pending_spawns = 0   # never carry a stale count into a new arena
+	_warm_weapon_scenes()
+
+
+## Load every enabled weapon's scene NOW, while the arena itself is loading
+## (already a blocking transition). WeaponDatabase loads scenes lazily, and
+## the first wave asks for all of them: ~220 ms on a desktop in ONE frame,
+## right at "GO!" (perf pass, full-game plan 5.3) — far worse on web/phones.
+func _warm_weapon_scenes() -> void:
+	for weapon_name in WeaponDatabase.get_names():
+		if SettingsManager and not SettingsManager.is_weapon_enabled(weapon_name):
+			continue
+		WeaponDatabase.get_scene(weapon_name)
 
 
 func _process(delta: float) -> void:

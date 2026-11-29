@@ -23,6 +23,7 @@ func _ready() -> void:
 	_post_round_menu = get_parent().get_node_or_null("PostRoundMenu") as CanvasLayer
 
 func _input(event: InputEvent) -> void:
+	MenuFocus.note_input(event)
 	if event.is_action_pressed("Pause"):
 		if _post_round_menu and _post_round_menu.visible:
 			return
@@ -34,9 +35,16 @@ func _input(event: InputEvent) -> void:
 		_toggle_pause()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible:
-		MenuFocus.focus_on_nav(event,
-				settings_panel.get_default_focus() if settings_panel.visible else resume_btn)
+	if not visible:
+		return
+	# B steps back like Android's Back: Settings -> the pause card -> resume.
+	# Esc is ui_cancel too, but it's also Pause, which _input already handled.
+	if event.is_action_pressed("ui_cancel") and not event.is_action_pressed("Pause"):
+		go_back()
+		get_viewport().set_input_as_handled()
+		return
+	MenuFocus.focus_on_nav(event,
+			settings_panel.get_default_focus() if settings_panel.visible else resume_btn)
 
 ## Losing focus (alt-tab, a browser tab switch) or going to the background
 ## (a call on a phone) pauses, so the match and its clock wait for the player.
@@ -90,10 +98,10 @@ func _show_settings(open: bool) -> void:
 	settings_panel.visible = open
 	if open:
 		settings_panel.refresh()
-	# Drop focus left on a now-hidden button; the next nav press re-seeds it.
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused:
-		focused.release_focus()
+	# Drop focus left on a now-hidden button: the next nav press re-seeds it,
+	# or, for a keys/gamepad player, the card's default takes it now.
+	if visible:
+		MenuFocus.refocus(get_viewport(), settings_panel.get_default_focus() if open else resume_btn)
 
 func _on_resume_pressed() -> void:
 	visible = false

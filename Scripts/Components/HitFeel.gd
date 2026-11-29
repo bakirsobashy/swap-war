@@ -302,7 +302,7 @@ func _swap_visuals(fighter: Node2D, from: int, to: int, is_player: bool) -> void
 	PaintRing.spawn(effects, fighter, new_color, float(TUNING["swap_ring_from"]),
 			float(TUNING["swap_player_ring_to"] if is_player else TUNING["swap_ring_to"]),
 			float(TUNING["swap_player_ring_width"] if is_player else TUNING["swap_ring_width"]),
-			float(TUNING["swap_player_ring_seconds"] if is_player else TUNING["swap_ring_seconds"]))
+			float(TUNING["swap_player_ring_seconds"] if is_player else TUNING["swap_ring_seconds"]), to)
 	if changed:
 		if from >= 0:
 			ImpactFX.swap_shed(effects, fighter.global_position, TeamPalette.color(from), int(TUNING["swap_shed_drops"]))

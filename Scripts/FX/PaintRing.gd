@@ -4,22 +4,28 @@ extends Node2D
 ## team colour that expands out of the body and fades, riding along with the
 ## fighter (held weakly — it can die or be freed mid-ring). Drawn in code so
 ## the stroke stays the same width as it grows. Lives in the arena's Effects
-## node, so Play Again's sweep clears it.
+## node, so Play Again's sweep clears it. With the Settings "Team Symbols"
+## toggle on (colour-blind support), the ring takes the new team's
+## TeamSymbols shape: an expanding triangle, square or diamond (circle = the
+## plain ring).
 
 const INK_EXTRA := 4.0   # ink stroke = colour stroke + this
 
 var radius: float = 0.0
 var width: float = 6.0
 var color: Color = Color.WHITE
+## The new team (its symbol's shape), -1 = a plain ring.
+var team_id: int = -1
 
 var _target: WeakRef = null
 
 ## from_r -> to_r over `seconds`, fading out over the second half.
 static func spawn(effects: Node, actor: Node2D, ring_color: Color, from_r: float, to_r: float,
-		stroke: float, seconds: float) -> Node2D:
+		stroke: float, seconds: float, team: int = -1) -> Node2D:
 	var ring = load("res://Scripts/FX/PaintRing.gd").new()
 	ring.name = "PaintRing"
 	ring.color = ring_color
+	ring.team_id = team
 	ring.radius = from_r
 	ring.width = stroke
 	ring.z_index = 6   # over actors and tiles, under weapons (10)
@@ -41,6 +47,16 @@ func _process(_delta: float) -> void:
 		global_position = actor.global_position
 	queue_redraw()
 
+## For probes: the shape drawn (TeamSymbols.Shape), -1 for the plain ring.
+func get_drawn_shape() -> int:
+	return TeamSymbols.shape(team_id) if TeamSymbols.enabled() else -1
+
 func _draw() -> void:
+	var s := get_drawn_shape()
+	if s > TeamSymbols.Shape.CIRCLE:
+		var pts := TeamSymbols.points(team_id, radius)
+		TeamSymbols.draw_outline(self, pts, TeamPalette.INK, width + INK_EXTRA)
+		TeamSymbols.draw_outline(self, pts, color, width)
+		return
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, TeamPalette.INK, width + INK_EXTRA, true)
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, color, width, true)

@@ -10,6 +10,7 @@ const AI_COUNT_MIN := 1
 @onready var help_panel: PanelContainer = %HelpPanel
 @onready var settings_panel: SettingsPanel = %SettingsPanel
 @onready var weapons_panel: WeaponsPanel = %WeaponsPanel
+@onready var credits_panel: CreditsPanel = %CreditsPanel
 @onready var weapons_btn: Button = %WeaponsBtn
 @onready var touch_layout_editor: Control = %TouchLayoutEditor
 
@@ -36,6 +37,7 @@ const AI_COUNT_MIN := 1
 	help_panel: %HelpBackBtn,
 	settings_panel: settings_panel.get_default_focus(),
 	weapons_panel: weapons_panel.get_default_focus(),
+	credits_panel: credits_panel.get_default_focus(),
 }
 
 var _ai_count := 3
@@ -60,14 +62,26 @@ func _ready() -> void:
 	_update_settings_ui()
 	quit_btn.visible = _can_quit()
 	_show_panel(main_panel)
+	credits_panel.back_requested.connect(_on_back_pressed)
+	if AudioManager:
+		AudioManager.play_menu_music()
 
 ## A browser tab can't close itself and iOS apps never quit themselves, so
 ## Quit only shows on desktop and Android.
 func _can_quit() -> bool:
 	return not (OS.has_feature("web") or OS.has_feature("ios"))
 
+func _input(event: InputEvent) -> void:
+	MenuFocus.note_input(event)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if touch_layout_editor.visible:
+		return
+	# B / Esc steps back out of a panel (never quits from the main screen —
+	# only Android's Back does that).
+	if event.is_action_pressed("ui_cancel") and not main_panel.visible:
+		go_back()
+		get_viewport().set_input_as_handled()
 		return
 	for panel: Control in _default_focus:
 		if panel.visible:
@@ -96,12 +110,12 @@ func _show_panel(panel: Control) -> void:
 	help_panel.visible = false
 	settings_panel.visible = false
 	weapons_panel.visible = false
+	credits_panel.visible = false
 	touch_layout_editor.visible = false
 	panel.visible = true
-	# Drop focus left on a now-hidden button; the next nav press re-seeds it.
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused:
-		focused.release_focus()
+	# Drop focus left on a now-hidden button: the next nav press re-seeds it,
+	# or, for a keys/gamepad player, the new panel's default takes it now.
+	MenuFocus.refocus(get_viewport(), _default_focus.get(panel))
 
 func _on_play_pressed() -> void:
 	_show_panel(options_panel)
@@ -109,6 +123,10 @@ func _on_play_pressed() -> void:
 
 func _on_how_to_play_pressed() -> void:
 	_show_panel(help_panel)
+
+## The "credits" link in the main screen's corner.
+func _on_credits_pressed() -> void:
+	_show_panel(credits_panel)
 
 func _on_settings_pressed() -> void:
 	_show_panel(settings_panel)

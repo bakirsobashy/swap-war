@@ -73,6 +73,11 @@ var wants_throw: bool = false
 ## letting go of wants_attack). Any other let-go of a draw — a state change,
 ## the hazard escape — cancels the draw instead of wasting the arrow.
 var bow_release_ok: bool = false
+## Per-tick bow memo (bow_draw_target / bow_aim / the arc check).
+var _bow_memo: Dictionary = {}
+var _bow_memo_frame: int = -1
+var _bow_memo_enemy: Node2D = null
+var _arc_ray: PhysicsRayQueryParameters2D = null
 var aim_direction: Vector2 = Vector2.RIGHT
 ## Body facing the decision layer wants (Actor-Movement ranks it above both
 ## move input and the velocity fallback). 0 = no intent: movement governs.
@@ -299,28 +304,36 @@ func _bow_speed(ratio: float) -> float:
 
 
 ## The draw (0..1) to loose at `enemy`: grows with distance, and is raised
-## until the arrow can reach at all.
+## until the arrow can reach at all. Memoized per physics tick (perf pass:
+## AttackState, the fire gate and the aim all ask several times a tick).
 func bow_draw_target(enemy: Node2D) -> float:
+	if _bow_memo_valid(enemy) and _bow_memo.has("draw"):
+		return _bow_memo["draw"]
 	var to: Vector2 = enemy.global_position - actor.global_position
 	var r := clampf(to.length() / BOW_FULL_DRAW_DIST, BOW_MIN_DRAW, 1.0)
 	var g := _bow_gravity()
 	while r < 1.0 and ballistic_dir(to, _bow_speed(r), g) == Vector2.ZERO:
 		r = minf(r + 0.1, 1.0)
+	_bow_memo["draw"] = r
 	return r
 
 
 ## Where the bow should point to land an arrow on `enemy` at its draw
 ## target (a 45° lob toward it when even a full draw can't reach).
 func bow_aim(enemy: Node2D) -> Vector2:
+	if _bow_memo_valid(enemy) and _bow_memo.has("aim"):
+		return _bow_memo["aim"]
 	var to: Vector2 = enemy.global_position - actor.global_position
 	var dir := ballistic_dir(to, _bow_speed(bow_draw_target(enemy)), _bow_gravity())
 	if dir == Vector2.ZERO:
 		dir = Vector2(signf(to.x) if to.x != 0.0 else 1.0, -1.0).normalized()
+	_bow_memo["aim"] = dir
 	return dir
 
 
 ## Bow trigger: the bow on the arc's aim and the arc itself clear of terrain
-## all the way to the enemy (a straight lane says nothing about a lob).
+## all the way to the enemy (a straight lane says nothing about a lob). The
+## arc check (up to ~40 raycasts) runs at most once per tick.
 func bow_shot_ready(enemy: Node2D) -> bool:
 	if not charged_armed() or enemy == null or not is_instance_valid(enemy):
 		return false
@@ -328,9 +341,25 @@ func bow_shot_ready(enemy: Node2D) -> bool:
 	var desired := bow_aim(enemy)
 	if bow.get_fire_direction().dot(desired) < FIRE_DOT_GATE:
 		return false
+	if _bow_memo_valid(enemy) and _bow_memo.has("arc"):
+		return _bow_memo["arc"]
 	var muzzle := bow.get_node_or_null("Visuals/Muzzle") as Node2D
 	var from: Vector2 = muzzle.global_position if muzzle else actor.global_position
-	return arc_clear(from, desired * _bow_speed(bow_draw_target(enemy)), _bow_gravity(), enemy.global_position)
+	var clear := arc_clear(from, desired * _bow_speed(bow_draw_target(enemy)), _bow_gravity(), enemy.global_position)
+	_bow_memo["arc"] = clear
+	return clear
+
+
+## The bow memo holds this physics tick's answers for one enemy; a new tick
+## or another enemy starts it over.
+func _bow_memo_valid(enemy: Node2D) -> bool:
+	var frame := Engine.get_physics_frames()
+	if frame != _bow_memo_frame or enemy != _bow_memo_enemy:
+		_bow_memo.clear()
+		_bow_memo_frame = frame
+		_bow_memo_enemy = enemy
+		return false
+	return true
 
 
 ## Sample the trajectory from `from` at `velocity` under gravity `g` and
@@ -343,15 +372,20 @@ func arc_clear(from: Vector2, velocity: Vector2, g: float, target: Vector2) -> b
 	if side == 0.0:
 		return false   # straight up/down: not a bow shot
 	var space := actor.get_world_2d().direct_space_state
+	# One query object for every step (perf pass: it used to allocate ~40).
+	if _arc_ray == null:
+		_arc_ray = PhysicsRayQueryParameters2D.new()
+		_arc_ray.collision_mask = 1
+	_arc_ray.exclude = [actor.get_rid()]
 	var p := from
 	var v := velocity
 	var t := 0.0
 	while t < ARC_MAX_TIME:
 		var next := p + v * ARC_STEP + Vector2(0.0, 0.5 * g * ARC_STEP * ARC_STEP)
 		v.y += g * ARC_STEP
-		var params := PhysicsRayQueryParameters2D.create(p, next, 1)
-		params.exclude = [actor.get_rid()]
-		var hit := space.intersect_ray(params)
+		_arc_ray.from = p
+		_arc_ray.to = next
+		var hit := space.intersect_ray(_arc_ray)
 		if not hit.is_empty():
 			return (hit["position"] as Vector2).distance_to(target) < ARC_HIT_SLACK
 		if (next.x - target.x) * side >= 0.0:
