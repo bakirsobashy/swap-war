@@ -1,6 +1,6 @@
 # Plan: the new weapon sprites (`Assets/new_items/`)
 
-**Status:** planned, not implemented. **Date:** 2026-11-29.
+**Status:** Phase A implemented (2026-11-29, see "Phase A as built" at the end); Phase B planned. **Date:** 2026-11-29.
 
 ## What arrived
 
@@ -115,3 +115,21 @@ An overhead swing (the arc comes down from above instead of across) plus a short
 - **AI reach.** It's derived from each HitBox, so a traced polygon that's too generous makes an AI swing from too far away. `melee_swing_probe`'s `can_hit` checks catch that per weapon.
 - **Throwing on touch.** A new button means the layout editor and `layout_probe` need updating (5 controls become 6).
 - **Bow input.** The hold/release path touches Auto Attack and the "Attack never fires through the HUD pause button" contract. `auto_attack_probe` must cover it.
+
+## Phase A as built (2026-11-29)
+
+There are five new melee weapons, registered after the Fork. The registry now holds 10 weapons: 8 melee and 2 ranged.
+
+- **Art at in-game size.** The pack's 64 px set draws its long weapons shorter than ours: its "longsword" (56 px) is shorter than today's Sword (62), and its pole (62) much shorter than the Spear (117, on a 64×128 canvas). The final sprites were baked into `Assets/PNG/Weapons/` so **every weapon sprite stays at scale 1**, which the spawn grow-in and the probes rely on:
+  - Dagger, Axe and Hammer: the 64 px versions as they are.
+  - Longsword: the 128 px version resized to 80×80 (Lanczos), 73 px long.
+  - Pole: the 128 px version as it is, 124 px long.
+- **Scripts:** thin subclasses that only set the registry name. `Dagger.gd`, `Longsword.gd`, `Axe.gd` and `Hammer.gd` extend `Sword` (slash), and `Pole.gd` extends `Spear` (thrust). Each `_init()` calls `super()` and then sets `weapon_name`. They have no `class_name`, so there's no class-cache refresh.
+- **Scenes:** copies of the Sword/Spear structure. Each one's `ConvexPolygonShape2D` (shared by the body and the HitBox) is the sprite's opaque convex hull, simplified to 5–7 points. The HandSocket sits at the grip, near the bottom like the existing weapons: Dagger y 13, Longsword 25, Axe 16, Hammer 18, Pole 30.
+- **Stats:** the Phase A table above, with `attack_thrust_distance` as the card's Range (Dagger 22, Longsword 44, Axe 34, Hammer 36, Pole 56; the Pole's is its real thrust). Swing windows: Dagger 0.12 s, Longsword 0.26, Axe 0.24, Hammer 0.30, Pole 0.20. Slash arcs: Dagger 35°, Longsword 70°, Axe 60°, Hammer 90°.
+- **Reach in play** comes from each HitBox (`get_attack_range`): Dagger 76 px, Axe 91, Hammer 94, Sword 98, Longsword 111, Fork 170, Spear 189, Pole 203. The AI's stand-off and Attack hand-over scale per weapon automatically.
+- **Probe:** `Tools/weapon_roster_probe.gd` loops over **every** melee weapon in the registry, so a later addition is covered without editing it. It checks:
+  - the script names itself after its registry key, stats load and durability starts full, the sprite is the card art at scale 1, and the HandSocket and HitBox exist
+  - reach is sane, `can_hit` says yes just inside reach and no just past it, and one swing at the edge of reach lands one hit and costs one durability
+  - the roster makes sense: Dagger < Sword < Longsword in reach, the Pole out-reaches every other melee weapon, and the Hammer and Pole shove harder than the Sword
+- **Not done:** the Sword and Spear keep their current art, and `axe_double`, `axe_blades`, `axe_large`, the bow set, the staff and the arrow are untouched (Phase B). `Assets/new_items/` is still the untracked source folder.

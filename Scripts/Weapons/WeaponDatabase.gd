@@ -128,6 +128,97 @@ func _register_all() -> void:
 		"follow_offset": Vector2(28.0, -4.0),
 	})
 
+	# --- New weapon pack, Phase A (docs/godot-prompter/plans/new-weapons.md).
+	# Registry-only: Sword's slash or Spear's thrust with new art and stats.
+	# Starting numbers, relative to the Sword; the balance pass tunes them.
+	# attack_thrust_distance is the card's Range for melee (and the Pole's
+	# real thrust); reach in play comes from each HitBox.
+
+	# Melee: Dagger — quick, short, weak, lasts.
+	_register({
+		"weapon_name": "Dagger",
+		"scene": "res://Scenes/Weapons/Dagger.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_dagger.png",
+		"category": "melee",
+		"damage": 10.0,
+		"attack_cooldown": 0.25,
+		"critical_chance": 0.15,
+		"durability": 30,
+		"knockback": 180.0,
+		"attack_thrust_distance": 22.0,
+		"attack_thrust_duration": 0.12,
+		"slash_arc_degrees": 35.0,
+		"follow_offset": Vector2(20.0, -4.0),
+	})
+
+	# Melee: Longsword — slower, heavier, longer, a wider arc.
+	_register({
+		"weapon_name": "Longsword",
+		"scene": "res://Scenes/Weapons/Longsword.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_longsword.png",
+		"category": "melee",
+		"damage": 30.0,
+		"attack_cooldown": 0.75,
+		"critical_chance": 0.10,
+		"durability": 16,
+		"knockback": 520.0,
+		"attack_thrust_distance": 44.0,
+		"attack_thrust_duration": 0.26,
+		"slash_arc_degrees": 70.0,
+		"follow_offset": Vector2(26.0, -4.0),
+	})
+
+	# Melee: Axe — hits hard, crits often, wears out fast.
+	_register({
+		"weapon_name": "Axe",
+		"scene": "res://Scenes/Weapons/Axe.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_axe.png",
+		"category": "melee",
+		"damage": 28.0,
+		"attack_cooldown": 0.7,
+		"critical_chance": 0.20,
+		"durability": 12,
+		"knockback": 480.0,
+		"attack_thrust_distance": 34.0,
+		"attack_thrust_duration": 0.24,
+		"slash_arc_degrees": 60.0,
+		"follow_offset": Vector2(24.0, -4.0),
+	})
+
+	# Melee: Hammer — slow, huge damage and knockback, few swings.
+	_register({
+		"weapon_name": "Hammer",
+		"scene": "res://Scenes/Weapons/Hammer.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_hammer.png",
+		"category": "melee",
+		"damage": 34.0,
+		"attack_cooldown": 0.95,
+		"critical_chance": 0.05,
+		"durability": 8,
+		"knockback": 800.0,
+		"attack_thrust_distance": 36.0,
+		"attack_thrust_duration": 0.30,
+		"slash_arc_degrees": 90.0,
+		"follow_offset": Vector2(24.0, -4.0),
+	})
+
+	# Melee: Pole — the shove stick: a long thrust that barely hurts and
+	# knocks people a long way (into the spikes, off a ledge).
+	_register({
+		"weapon_name": "Pole",
+		"scene": "res://Scenes/Weapons/Pole.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_pole.png",
+		"category": "melee",
+		"damage": 8.0,
+		"attack_cooldown": 0.5,
+		"critical_chance": 0.0,
+		"durability": 25,
+		"knockback": 700.0,
+		"attack_thrust_distance": 56.0,
+		"attack_thrust_duration": 0.20,
+		"follow_offset": Vector2(30.0, -4.0),
+	})
+
 	# Ranged: Pistol
 	_register({
 		"weapon_name": "Pistol",
