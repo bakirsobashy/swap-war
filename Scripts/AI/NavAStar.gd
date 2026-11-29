@@ -64,6 +64,41 @@ static func find_route(graph, from_id: int, to_id: int, dest_x: float,
 			open.append(e.to_id)
 	return null
 
+## Cheapest route cost from `from_id` to EVERY reachable platform, in one
+## Dijkstra pass: platform id -> cost (same edge costs as find_route, so each
+## value equals find_route(...).total_cost(risk_weight)). Unreachable ids are
+## absent. Retreat scores every platform as a refuge; one pass replaces an A*
+## per platform (perf pass, full-game plan 5.3).
+static func costs_from(graph, from_id: int, risk_weight := 1.0) -> Dictionary:
+	var dist: Dictionary = {}
+	var count: int = graph.platforms.size()
+	if from_id < 0 or from_id >= count:
+		return dist
+	var closed: Dictionary = {}
+	var open: Array = [from_id]
+	dist[from_id] = 0.0
+	while not open.is_empty():
+		var best_i := 0
+		var best_d: float = dist[open[0]]
+		for i in open.size():
+			if dist[open[i]] < best_d:
+				best_d = dist[open[i]]
+				best_i = i
+		var cur: int = open[best_i]
+		open.remove_at(best_i)
+		if closed.has(cur):
+			continue
+		closed[cur] = true
+		for e in graph.edges_from(cur):
+			if closed.has(e.to_id):
+				continue
+			var nd: float = dist[cur] + e.edge_cost(risk_weight)
+			if dist.has(e.to_id) and nd >= dist[e.to_id]:
+				continue
+			dist[e.to_id] = nd
+			open.append(e.to_id)
+	return dist
+
 static func has_path(graph, from_id: int, to_id: int, risk_weight := 1.0) -> bool:
 	if from_id == to_id:
 		return from_id >= 0 and from_id < graph.platforms.size()

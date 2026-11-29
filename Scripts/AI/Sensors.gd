@@ -43,6 +43,8 @@ var hazard_escape_dir: float = 0.0
 ## Solid-world-only ray to the enemy reaches it — a FIRE gate for ranged
 ## weapons ("don't shoot the wall"), never a knowledge gate.
 var has_los_to_enemy: bool = false
+## Reused lane-ray query (_ray_clear).
+var _los_ray: PhysicsRayQueryParameters2D = null
 ## Seconds the fire lane to the current enemy has stayed blocked (0 while
 ## clear or with no enemy) — the controller's los_blocked() trigger.
 var no_los_time: float = 0.0
@@ -268,9 +270,15 @@ func _update_los(delta: float) -> void:
 
 
 func _ray_clear(from: Vector2, to: Vector2) -> bool:
-	var params := PhysicsRayQueryParameters2D.create(from, to, 1)
-	params.exclude = [owner.actor.get_rid()]
-	return owner.actor.get_world_2d().direct_space_state.intersect_ray(params).is_empty()
+	# One reused query (perf pass): two lane rays per AI per tick used to
+	# allocate two query objects each.
+	if _los_ray == null:
+		_los_ray = PhysicsRayQueryParameters2D.new()
+		_los_ray.collision_mask = 1
+		_los_ray.exclude = [owner.actor.get_rid()]
+	_los_ray.from = from
+	_los_ray.to = to
+	return owner.actor.get_world_2d().direct_space_state.intersect_ray(_los_ray).is_empty()
 
 
 ## Aim at the enemy with the per-refresh scatter roll, else forward.

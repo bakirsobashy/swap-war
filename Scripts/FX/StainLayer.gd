@@ -10,11 +10,16 @@ extends Node2D
 ## the arena frees them with itself. No per-frame cost: each stain is a
 ## static Sprite2D after its landing tween.
 ##
-## Art: every PNG under SPLAT_DIR (the Kenney Splat Pack), drawn white-on-
-## alpha and tinted through modulate. Until that folder exists, a few
-## code-drawn splats stand in.
+## Art: every PNG under SPLAT_DIR (the Kenney Splat Pack's 256 px set),
+## drawn white-on-alpha and tinted through modulate. Until that folder
+## exists, a few code-drawn splats stand in.
+##
+## 256 px only (perf pass, full-game plan 5.3): a stain draws ~110 world px
+## (~60 screen px), and the pack's 512 px copies — also under vfx/PNG, now
+## .gdignore'd — were all loaded too: 36 lossless 512² textures, ~38 MB of
+## VRAM nobody ever saw.
 
-const SPLAT_DIR := "res://Assets/vfx/PNG/"
+const SPLAT_DIR := "res://Assets/vfx/PNG/Default (256px)/"
 ## Stain diameter in world px (~1.6x the actor) whatever the art's size.
 const BASE_SIZE := 110.0
 const STAIN_ALPHA := 0.7

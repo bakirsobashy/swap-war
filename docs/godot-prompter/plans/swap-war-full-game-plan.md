@@ -531,6 +531,12 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
 
 #### 5.3 Performance Pass
 
+*2026-11-29: the desktop part is done; see `perf-pass.md`.*
+- **Fixed:** the ~220 ms weapon-scene load at "GO!", Retreat's per-platform A* (now one Dijkstra), bow AI recomputation, and 38 MB of unused stain textures.
+- **Guarded:** `match_soak_probe` checks for leaks.
+- **Not done:** pooling every effect, deliberately (no measured benefit yet).
+- **Still open:** device profiling on web and Android.
+
 **Files:**
 - `Scripts/Weapons/Projectile.gd`
 - `Scripts/Components/Health.gd`

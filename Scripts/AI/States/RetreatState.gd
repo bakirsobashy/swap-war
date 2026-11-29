@@ -7,7 +7,7 @@ extends "res://Scripts/AI/State.gd"
 ## directly overhead used to freeze retreat, because "away" evaluated to 0).
 ## An armed retreat still covers fire while running.
 
-const RESCORE_INTERVAL := 0.25   # refuge re-scoring cadence (A* per platform)
+const RESCORE_INTERVAL := 0.25   # refuge re-scoring cadence (one Dijkstra pass)
 const HAZARD_PENALTY := 100.0    # score penalty for hazardous refuge platforms
 const THREAT_DISTANCE_WEIGHT := 0.5
 ## A refuge spot past a threat at our level (owner.is_past_threat) means
@@ -126,11 +126,13 @@ func _plan_refuge(threat: Node2D) -> bool:
 	var threat_x: float = threat.global_position.x
 	var best_pos := Vector2(INF, INF)
 	var best_score := INF
+	# Every platform's route cost in ONE Dijkstra pass (it used to be an A*
+	# per platform, all in one tick — the perf pass's worst AI spike).
+	var costs: Dictionary = graph.costs_from(here, owner.jump_risk_weight)
 	for P in graph.platforms:
-		var route = graph.route(here, P.id, P.center(), owner.jump_risk_weight)
-		if route == null:
-			continue
-		var base: float = route.total_cost(owner.jump_risk_weight) \
+		if not costs.has(P.id):
+			continue   # unreachable
+		var base: float = float(costs[P.id]) \
 				+ (HAZARD_PENALTY if bool(P.hazardous) else 0.0)
 		# Score BOTH ends, not the center: the wide floor alone spans ~860px
 		# and its center can sit closer to the threat than we already stand.
