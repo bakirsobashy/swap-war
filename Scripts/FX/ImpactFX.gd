@@ -11,6 +11,10 @@ const POP_FADE_SECONDS := 0.1
 const POP_SCALE := 1.25
 ## Droplet sprite size in px (scaled per particle).
 const DROP_TEXTURE_SIZE := 16
+## Impact star shape (radius and lifetime come from HitFeel.TUNING).
+const STAR_POINTS := 7
+const STAR_INNER_RATIO := 0.45
+const STAR_OUTLINE_WIDTH := 4.0
 
 static var _white_material: ShaderMaterial = null
 static var _drop_texture: Texture2D = null
@@ -47,6 +51,60 @@ static func kill_burst(effects: Node, pos: Vector2, dir: Vector2, color: Color) 
 	p.initial_velocity_min = 140.0
 	p.initial_velocity_max = 320.0
 	_emit(effects, p, pos)
+
+## Per-hit spray (phase 2): victim-colour droplets in a tight cone along the
+## blow. Replaces Health's old yellow particles that always flew up.
+static func hit_spray(effects: Node, pos: Vector2, dir: Vector2, color: Color, amount: int) -> CPUParticles2D:
+	var p := _droplets(color)
+	p.amount = maxi(amount, 1)
+	p.lifetime = 0.35
+	p.direction = dir
+	p.spread = 35.0
+	p.initial_velocity_min = 110.0
+	p.initial_velocity_max = 260.0
+	p.scale_amount_min = 0.2
+	p.scale_amount_max = 0.55
+	_emit(effects, p, pos)
+	return p
+
+## Ink-outlined white star at the contact point: pops in, holds, frees.
+## Polygon2D + Line2D, so it needs no script. Runs on scaled time, so it
+## holds through the hit-stop.
+static func impact_star(effects: Node, pos: Vector2, radius: float, seconds: float) -> Node2D:
+	var star := Node2D.new()
+	star.name = "ImpactStar"
+	star.z_index = 11   # over the blade that struck (weapons draw at 10)
+	star.rotation = randf() * TAU
+	var points := _star_points(STAR_POINTS, radius, radius * STAR_INNER_RATIO)
+	var fill := Polygon2D.new()
+	fill.polygon = points
+	fill.color = Color.WHITE
+	star.add_child(fill)
+	var outline := Line2D.new()
+	outline.points = points
+	outline.closed = true
+	outline.width = STAR_OUTLINE_WIDTH
+	outline.default_color = TeamPalette.INK
+	outline.joint_mode = Line2D.LINE_JOINT_ROUND
+	star.add_child(outline)
+	effects.add_child(star)
+	star.global_position = pos
+	star.scale = Vector2.ONE * 0.4
+	var t := star.create_tween()
+	t.tween_property(star, "scale", Vector2.ONE, seconds * 0.35) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_interval(seconds * 0.65)
+	t.tween_callback(star.queue_free)
+	return star
+
+## Star outline: alternating outer/inner radii, starting at the top.
+static func _star_points(spikes: int, outer: float, inner: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in spikes * 2:
+		var r := outer if i % 2 == 0 else inner
+		var a := -PI * 0.5 + PI * float(i) / float(spikes)
+		pts.append(Vector2(cos(a), sin(a)) * r)
+	return pts
 
 ## Off-map death: a fountain of droplets at the edge of the view.
 static func edge_splash(effects: Node, pos: Vector2, color: Color) -> void:
