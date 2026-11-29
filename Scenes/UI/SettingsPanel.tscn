@@ -146,6 +146,30 @@ theme_type_variation = &"HintLabel"
 text = "swings & fires for you"
 vertical_alignment = 1
 
+[node name="ShakeLabel" type="Label" parent="VBox/Rows" unique_id=930100094]
+layout_mode = 2
+theme_type_variation = &"RowLabel"
+text = "Screen Shake"
+vertical_alignment = 1
+
+[node name="ShakeRow" type="HBoxContainer" parent="VBox/Rows" unique_id=930100095]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="ScreenShakeCheck" type="CheckButton" parent="VBox/Rows/ShakeRow" unique_id=930100096]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="ShakeHint" type="Label" parent="VBox/Rows/ShakeRow" unique_id=930100097]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HintLabel"
+text = "camera kick on hits"
+vertical_alignment = 1
+
 [node name="Spacer" type="Control" parent="VBox" unique_id=570540419]
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
@@ -175,6 +199,8 @@ mouse_filter = 2
 [connection signal="item_selected" from="VBox/Rows/TouchStepper" to="." method="_on_touch_mode_changed"]
 [connection signal="toggled" from="VBox/Rows/AutoAttackRow/AutoAttackCheck" to="." method="_on_auto_attack_toggled"]
 [connection signal="toggled" from="VBox/Rows/AutoAttackRow/AutoAttackCheck" to="." method="_play_click" unbinds=1]
+[connection signal="toggled" from="VBox/Rows/ShakeRow/ScreenShakeCheck" to="." method="_on_screen_shake_toggled"]
+[connection signal="toggled" from="VBox/Rows/ShakeRow/ScreenShakeCheck" to="." method="_play_click" unbinds=1]
 [connection signal="pressed" from="VBox/CustomizeTouchBtn" to="." method="_on_customize_touch_pressed"]
 [connection signal="pressed" from="VBox/CustomizeTouchBtn" to="." method="_play_click"]
 [connection signal="pressed" from="VBox/Header/SettingsDefaultsBtn" to="." method="_on_defaults_pressed"]

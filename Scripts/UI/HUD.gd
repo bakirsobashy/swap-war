@@ -19,6 +19,9 @@ const CHIP_GAP := 14.0
 ## Long banner texts ("SUDDEN DEATH!", "X WINS!") drop to this size.
 const BANNER_SHORT_MAX_CHARS := 3
 const BANNER_LONG_FONT_SIZE := 72
+## Scoreboard row pop when its actor scores.
+const ROW_BUMP_SCALE := 1.15
+const ROW_BUMP_SECONDS := 0.3
 
 @onready var _score_board: VBoxContainer = %ScoreBoard
 @onready var _team_timer: TeamTimer = %TeamTimer
@@ -140,17 +143,42 @@ func _on_team_changed(_teams: Dictionary) -> void:
 	for actor in _rows.keys():
 		_update_row(actor)
 
-func _on_score_changed(actor: Node, _score: int) -> void:
+func _on_score_changed(actor: Node, score: int) -> void:
+	var entry: Dictionary = _rows.get(actor, {})
+	# Only a gain bumps (Play Again's reset to 0 doesn't).
+	var gained := not entry.is_empty() and score > int(entry.get("last", 0))
 	_update_row(actor)
 	_update_leader()
+	if gained:
+		_bump_row(entry)
 
 func _update_row(actor: Node) -> void:
 	var entry: Dictionary = _rows.get(actor, {})
 	if entry.is_empty():
 		return
 	var team_id := TeamManager.get_team(actor) if TeamManager else 0
+	var score: int = ScoreManager.get_score(actor) if ScoreManager else 0
 	entry["dot"].color = _team_color(team_id)
-	entry["score"].text = str(ScoreManager.get_score(actor) if ScoreManager else 0)
+	entry["score"].text = str(score)
+	entry["last"] = score
+
+## Kill confirmation on the scoreboard (hit-and-kill-feel phase 3): the
+## scorer's row pops to ROW_BUMP_SCALE and settles. Pivot on the row's left
+## edge so it grows into the card, not off the screen. Runs while paused, so
+## the winning point's bump never freezes mid-pop behind the post-round menu.
+func _bump_row(entry: Dictionary) -> void:
+	var row: Control = entry["row"]
+	if not is_instance_valid(row):
+		return
+	var old: Tween = entry.get("bump")
+	if old and old.is_valid():
+		old.kill()
+	row.pivot_offset = Vector2(0.0, row.size.y * 0.5)
+	row.scale = Vector2.ONE * ROW_BUMP_SCALE
+	var t := row.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	t.tween_property(row, "scale", Vector2.ONE, ROW_BUMP_SECONDS) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	entry["bump"] = t
 
 ## Star on the single leader (none while tied or scoreless).
 func _update_leader() -> void:

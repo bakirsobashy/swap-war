@@ -43,18 +43,21 @@ func _on_body_entered(body: Node) -> void:
 	if TeamMember.is_same_team(_source, body):
 		return
 
-	# Any non-teammate impact (actor or wall) gets impact feedback.
-	if AudioManager:
-		AudioManager.play_hit()
-
+	# A landed hit sounds from HitFeel.on_hit (inside take_damage); a wall, or
+	# a target that can't take it (dead / respawn-invulnerable), gets the
+	# quieter thud — the old shared hit sound made "did I hit?" ambiguous.
+	var landed := false
 	var health := body.get_node_or_null("Components/Health") as Health
 	if health:
 		var final_damage := _data.damage
 		var is_critical := randf() < _data.critical_chance
 		if is_critical:
 			final_damage *= 1.5
-		if health.take_damage(final_damage, _source, _velocity.normalized(), is_critical):
+		landed = health.take_damage(final_damage, _source, _velocity.normalized(), is_critical)
+		if landed:
 			_apply_knockback(body)
+	if not landed and AudioManager:
+		AudioManager.play_wall_hit("is_player" in _source and bool(_source.is_player))
 
 	queue_free()
 

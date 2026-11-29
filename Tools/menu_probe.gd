@@ -111,6 +111,18 @@ func _main_menu_checks() -> void:
 		_check(not menu.settings_panel.sfx_slider.editable, "muted sound disables its volume slider")
 		settings.sfx_enabled = sfx_was
 		menu._update_settings_ui()
+		# Screen Shake row (hit-and-kill-feel phase 3) mirrors the setting.
+		var shake_was: bool = settings.screen_shake_enabled
+		var sp = menu.settings_panel
+		settings.screen_shake_enabled = false
+		sp.refresh()
+		var off_ok: bool = sp.screen_shake_check != null and not sp.screen_shake_check.button_pressed
+		settings.screen_shake_enabled = true
+		sp.refresh()
+		_check(off_ok and sp.screen_shake_check.button_pressed, "Settings Screen Shake row mirrors the setting")
+		_check(settings.SETTINGS_DEFAULTS.get("screen_shake_enabled") == true, "Screen Shake defaults on")
+		settings.screen_shake_enabled = shake_was
+		sp.refresh()
 	else:
 		_check(false, "SettingsManager autoload present")
 

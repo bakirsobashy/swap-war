@@ -221,8 +221,7 @@ func _try_hit(body: Node) -> void:
 	if not health.take_damage(final_damage, _holder, dir, is_critical):
 		return
 	_apply_knockback(body, dir)
-	if AudioManager:
-		AudioManager.play_hit()
+	# The hit sound plays from HitFeel.on_hit (crit / AI-vs-AI aware).
 	_lose_durability(1)
 
 

@@ -14,6 +14,7 @@ const SETTINGS_DEFAULTS := {
 	"music_enabled": true,
 	"touch_controls_mode": TouchControlsMode.AUTO,
 	"auto_attack_enabled": false,
+	"screen_shake_enabled": true,
 }
 ## Match defaults; the arena default is ArenaDatabase.DEFAULT_PATH and the
 ## weapon default is "all on" (an empty disabled_weapons list).
@@ -39,6 +40,9 @@ signal settings_loaded()
 ## auto-fire while the touch aim stick is deflected (touch-only — PC aims
 ## with the mouse). The manual ATTACK input always works alongside it.
 @export var auto_attack_enabled: bool = SETTINGS_DEFAULTS["auto_attack_enabled"]
+## Camera shake on hits and kills (accessibility: off = the camera never
+## moves). Read by ArenaCamera; hit-stop and every other effect stay on.
+@export var screen_shake_enabled: bool = SETTINGS_DEFAULTS["screen_shake_enabled"]
 ## Custom touch-control layout: control name -> Vector3(nx, ny, size_mult)
 ## (nx/ny normalized to canvas size at save time; mult 0.5-2.0 on top of the
 ## automatic resolution scale). Empty = procedural layout. Applied per-control
@@ -69,6 +73,7 @@ func save_settings() -> void:
 	config.set_value("audio", "music_enabled", music_enabled)
 	config.set_value("ui", "touch_controls_mode", touch_controls_mode)
 	config.set_value("ui", "auto_attack_enabled", auto_attack_enabled)
+	config.set_value("ui", "screen_shake_enabled", screen_shake_enabled)
 	config.set_value("match", "ai_count", ai_count)
 	config.set_value("match", "win_mode", win_mode)
 	config.set_value("match", "score_target", score_target)
@@ -94,6 +99,7 @@ func load_settings() -> void:
 	music_enabled = config.get_value("audio", "music_enabled", music_enabled)
 	touch_controls_mode = config.get_value("ui", "touch_controls_mode", touch_controls_mode)
 	auto_attack_enabled = config.get_value("ui", "auto_attack_enabled", auto_attack_enabled)
+	screen_shake_enabled = config.get_value("ui", "screen_shake_enabled", screen_shake_enabled)
 	ai_count = config.get_value("match", "ai_count", ai_count)
 	win_mode = config.get_value("match", "win_mode", win_mode)
 	score_target = config.get_value("match", "score_target", score_target)
@@ -141,8 +147,9 @@ func set_disabled_weapons(names: PackedStringArray) -> void:
 	disabled_weapons = names
 	save_settings()
 
-## Settings card DEFAULTS: audio, touch-controls mode and auto attack back to
-## factory values (the custom touch layout keeps its own RESET in the editor).
+## Settings card DEFAULTS: audio, touch-controls mode, auto attack and screen
+## shake back to factory values (the custom touch layout keeps its own RESET
+## in the editor).
 func reset_settings_to_defaults() -> void:
 	sfx_volume_db = SETTINGS_DEFAULTS["sfx_volume_db"]
 	music_volume_db = SETTINGS_DEFAULTS["music_volume_db"]
@@ -150,6 +157,7 @@ func reset_settings_to_defaults() -> void:
 	music_enabled = SETTINGS_DEFAULTS["music_enabled"]
 	touch_controls_mode = SETTINGS_DEFAULTS["touch_controls_mode"]
 	auto_attack_enabled = SETTINGS_DEFAULTS["auto_attack_enabled"]
+	screen_shake_enabled = SETTINGS_DEFAULTS["screen_shake_enabled"]
 	_apply_audio_settings()
 	save_settings()
 	setting_changed.emit()
@@ -170,6 +178,11 @@ func set_auto_attack_enabled(enabled: bool) -> void:
 	auto_attack_enabled = enabled
 	save_settings()
 	setting_changed.emit()
+
+## No setting_changed: ArenaCamera reads the flag every frame.
+func set_screen_shake_enabled(enabled: bool) -> void:
+	screen_shake_enabled = enabled
+	save_settings()
 
 ## NOTE: no setting_changed here — it is wired to TouchControls'
 ## _visibility_changed, and a layout value has nothing to do with visibility.

@@ -6,14 +6,18 @@ extends Node
 ## fans out to the victim's reaction (white flash + kick/squash on its
 ## VisualBody, droplet spray, impact star — every hit, phase 2), hit-stop (a
 ## global Engine.time_scale freeze), the arena camera's shake, the death pop
-## + droplet burst (ImpactFX) and the persistent kill stain (the arena's
-## Stains layer). TUNING is the single table of feel numbers.
+## + droplet burst (ImpactFX), the persistent kill stain (the arena's Stains
+## layer) and the hit sound (phase 3: crit / AI-vs-AI aware, voice-capped in
+## AudioManager). ScoreManager.point_scored pops the killer's "+1" chip. The
+## camera shake obeys the Settings "Screen Shake" toggle (ArenaCamera).
+## TUNING is the single table of feel numbers.
 ##
 ## Hit-stop and shake are for the PLAYER's fights only: 3-7 AIs hit each
 ## other constantly, and a freeze the player didn't cause reads as lag (and
 ## slows the swap clock). AI-vs-AI kills still pop, splat and stain.
 
 const ImpactFX := preload("res://Scripts/FX/ImpactFX.gd")
+const KillChip := preload("res://Scripts/FX/KillChip.gd")
 
 const TUNING: Dictionary = {
 	# Hit-stop: REAL milliseconds spent at hitstop_scale.
@@ -65,6 +69,8 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		hitstop_enabled = false
 	get_tree().scene_changed.connect(end_hitstop)
+	if ScoreManager:
+		ScoreManager.point_scored.connect(on_point_scored)
 
 func _process(_delta: float) -> void:
 	if _hitstop_until_msec == 0:
@@ -82,7 +88,10 @@ func on_hit(victim: Node, attacker, _amount: float, dir: Vector2, is_critical: b
 		return
 	_hit_visuals(victim, dir, is_critical, color)
 	var player_hurt := _is_player(victim)
-	if not player_hurt and not _is_player(attacker):
+	var involves_player := player_hurt or _is_player(attacker)
+	if AudioManager:
+		AudioManager.play_hit(is_critical, involves_player)
+	if not involves_player:
 		return
 	var ms: int = TUNING["hitstop_player_hurt_ms"] if player_hurt else TUNING["hitstop_player_hit_ms"]
 	var trauma: float = TUNING["shake_player_hurt"] if player_hurt else TUNING["shake_player_hit"]
@@ -143,6 +152,24 @@ func on_kill(victim: Node2D, killer, dir: Vector2, color: Color, off_map: bool) 
 	var stains := scene.get_node_or_null("Stains")
 	if stains and stains.has_method("add_stain"):
 		stains.add_stain(victim.global_position + spray * float(TUNING["stain_offset"]), color, spray)
+
+## Kill confirmation (phase 3): a "+1" chip over whoever just scored, in their
+## team colour — bigger for the player. Driven by ScoreManager.point_scored, so
+## it appears exactly when a point is credited (never on a team kill, a
+## self-kill or a hazard death with no attacker).
+func on_point_scored(actor: Node, amount: int) -> void:
+	var killer := actor as Node2D
+	if not enabled or killer == null or not is_instance_valid(killer) or not killer.is_inside_tree():
+		return
+	var scene := killer.get_tree().current_scene
+	if scene == null:
+		return
+	var effects := scene.get_node_or_null("Effects")
+	if effects == null:
+		return
+	var team = killer.get_node_or_null("Components/TeamMember")
+	var color: Color = TeamPalette.color(team.team_id) if team else Color.WHITE
+	KillChip.spawn(effects, killer, color, _is_player(killer), amount)
 
 ## Freeze the game for `ms` real milliseconds. Overlapping freezes extend to
 ## the latest end, never add up.

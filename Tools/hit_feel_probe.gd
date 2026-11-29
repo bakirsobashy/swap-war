@@ -28,6 +28,12 @@ extends SceneTree
 ##      came from and frees itself; a crit squashes harder, sprays more, pops
 ##      a bigger star and a bigger "N!" number; clear_reaction resets; the
 ##      master switch silences it all.
+##   G. Confirmation (phase 3) — the Screen Shake setting off keeps the
+##      camera still (and stops a shake in flight); HitFeel plays the hit
+##      sound once per hit (AI-vs-AI quieter, crits from the crit set); a
+##      credited kill pops a "+1" chip in the killer's colour (big for the
+##      player) that rides along with the killer and frees itself; the
+##      scorer's scoreboard row bumps and settles, a score reset doesn't.
 ##
 ## `-s` discipline: runtime load() only, untyped vars, no game-class
 ## annotations, autoloads via guarded /root paths. Wall-clock waits use
@@ -204,6 +210,45 @@ func _phase2(inst, effects, ai1, ai2, a1h) -> void:
 			"F: master switch off -> no flash, punch, spray or star")
 	hf.enabled = true
 
+func _clear_voices(audio) -> void:
+	for p in audio.get_hit_voices():
+		p.stop()
+		p.queue_free()
+	audio.get_hit_voices()
+
+## Phase 3: HitFeel.on_hit plays the hit through AudioManager's voices.
+func _hit_audio(player, enemy, ai2, eh, a1h) -> void:
+	print("\n=== G: hit audio ===")
+	var audio = root.get_node_or_null("/root/AudioManager")
+	if audio == null:
+		_check(false, "G: AudioManager autoload present")
+		return
+	var sfx_was: bool = audio.sfx_enabled
+	audio.sfx_enabled = true
+	var gain: float = audio.LIBRARY[&"hit"]["gain_db"]
+	_clear_voices(audio)
+	a1h.take_damage(5.0, ai2, Vector2.RIGHT)
+	var v = audio.get_hit_voices()
+	_check(v.size() == 1 and is_equal_approx(v[0].volume_db, gain + audio.AI_HIT_GAIN_DB),
+			"G: an AI-vs-AI hit sounds once, quieter")
+	_clear_voices(audio)
+	eh.take_damage(5.0, player, Vector2.LEFT, true)
+	hf.end_hitstop()
+	v = audio.get_hit_voices()
+	_check(v.size() == 1 and audio._library_clips[&"crit"].has(v[0].stream),
+			"G: the player's crit sounds once, from the crit set")
+	_clear_voices(audio)
+	audio.sfx_enabled = sfx_was
+	await process_frame
+
+## Newest "+1" kill chip in Effects (null if none).
+func _find_chip(effects):
+	for i in range(effects.get_child_count() - 1, -1, -1):
+		var c = effects.get_child(i)
+		if c.has_method("is_big") and not c.is_queued_for_deletion():
+			return c
+	return null
+
 func _probe() -> void:
 	print("\n=== A: wiring ===")
 	var flat = load("res://Scenes/Arenas/ArenaFlat.tscn").instantiate()
@@ -305,7 +350,29 @@ func _probe() -> void:
 	await _real(1.0)
 	_check(float(cam.trauma) == 0.0 and cam.offset == Vector2.ZERO, "C: shake decays back to exactly zero offset")
 
+	# Screen Shake setting (phase 3) — set the property, never the setter.
+	var settings = root.get_node_or_null("/root/SettingsManager")
+	if settings:
+		var shake_was: bool = settings.screen_shake_enabled
+		settings.screen_shake_enabled = false
+		eh.take_damage(5.0, player, Vector2.LEFT)
+		hf.end_hitstop()
+		await process_frame
+		_check(float(cam.trauma) == 0.0 and cam.offset == Vector2.ZERO, "G: Screen Shake off -> the player's hit never moves the camera")
+		settings.screen_shake_enabled = true
+		eh.take_damage(5.0, player, Vector2.LEFT)
+		hf.end_hitstop()
+		var had_trauma := float(cam.trauma) > 0.0
+		settings.screen_shake_enabled = false
+		await process_frame
+		_check(had_trauma and float(cam.trauma) == 0.0 and cam.offset == Vector2.ZERO,
+				"G: switching Screen Shake off mid-shake stops it at once")
+		settings.screen_shake_enabled = shake_was
+	else:
+		_check(false, "G: SettingsManager autoload present")
+
 	await _phase2(inst, effects, ai1, ai2, a1h)
+	await _hit_audio(player, enemy, ai2, eh, a1h)
 
 	print("\n=== D: stains ===")
 	var before: int = stains.get_stains().size()
@@ -333,6 +400,12 @@ func _probe() -> void:
 	_check(pop_found, "E: the kill spawns the white death pop in Effects")
 	_check(burst_found, "E: the droplet burst sprays along the blow")
 
+	var colors = load("res://Scripts/Components/TeamPalette.gd").COLORS
+	var chip = _find_chip(effects)
+	_check(chip != null and chip.get_text() == "+1" and not chip.is_big() and chip.get_color().is_equal_approx(colors[3]),
+			"G: an AI's kill pops a small '+1' in the killer's colour")
+	var chip_ref = weakref(chip) if chip != null else null
+
 	if stain:
 		var tint: Color = stain.modulate
 		await _real(1.8)              # respawn wait is 1.5 s
@@ -341,13 +414,33 @@ func _probe() -> void:
 		await process_frame
 		_check(is_instance_valid(stain) and stains.get_stains().has(stain) and stain.modulate.is_equal_approx(tint),
 				"D: the stain keeps its colour through the respawn and a team change")
+	_check(chip_ref != null and chip_ref.get_ref() == null, "G: the '+1' chip frees itself")
 
 	before = stains.get_stains().size()
+	var hud = inst.get_node_or_null("HUD")
+	var row = hud._rows[player]["row"] if hud and hud._rows.has(player) else null
+	_check(row != null and row.scale == Vector2.ONE, "G: the player's scoreboard row rests at scale 1")
 	eh.take_damage(999.0, player, Vector2.LEFT)
 	_check(hf.is_hitstopped() and stains.get_stains().size() == before + 1,
 			"D: the player's kill freezes time and stains")
+	var pchip = _find_chip(effects)
+	_check(pchip != null and pchip.is_big() and pchip.get_text() == "+1" and pchip.get_color().is_equal_approx(colors[0]),
+			"G: the player's kill pops a big '+1' in the player's colour")
+	_check(row != null and row.scale.x > 1.05, "G: the scorer's scoreboard row bumps (%.2f)" % (row.scale.x if row else 0.0))
+	if pchip:
+		player.global_position += Vector2(120.0, 0.0)
+		await process_frame
+		await process_frame
+		_check(absf(pchip.global_position.x - player.global_position.x) < 2.0,
+				"G: the chip rides along with the killer")
 	await _real(0.3)
 	_check(Engine.time_scale == 1.0, "D: time restored after the kill freeze")
+	await _real(0.5)
+	_check(row != null and row.scale == Vector2.ONE, "G: the bumped row settles back to scale 1")
+	var sm = root.get_node_or_null("/root/ScoreManager")
+	if sm and row:
+		sm.reset_scores()
+		_check(row.scale == Vector2.ONE, "G: a score reset never bumps")
 
 	before = stains.get_stains().size()
 	ai2.global_position = Vector2(-100.0, 5000.0)   # far below the view

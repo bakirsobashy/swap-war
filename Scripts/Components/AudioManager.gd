@@ -23,14 +23,26 @@ const DEFAULT_MUSIC_PATH := "res://Assets/audio/music/Street-Chaos.ogg"
 
 ## Gameplay sound library — Kenney packs (CC0; Assets/audio/sfx/kenney/License.txt).
 ## Each event plays a random clip from its list; gain_db evens out the packs'
-## loudness (measured RMS), pitch is the random pitch jitter. An export set on
-## the autoload overrides the library for that event. Gunshots stay on the
-## project's own fire.mp3: the Kenney packs have no gun sounds.
+## loudness (measured RMS), pitch is the random pitch jitter around pitch_base
+## (optional, default 1.0). An export set on the autoload overrides the
+## library for that event. Gunshots stay on the project's own fire.mp3: the
+## Kenney packs have no gun sounds.
 const LIBRARY := {
 	&"hit": {"clips": ["impactPunch_medium_000", "impactPunch_medium_001", "impactPunch_medium_002",
 			"impactPunch_medium_003", "impactPunch_medium_004"], "gain_db": 2.0, "pitch": 0.1},
+	# Crit: the heavy punches, pitched down a touch so they read as weightier
+	# than a kill's (which layers the thump below).
+	&"crit": {"clips": ["impactPunch_heavy_000", "impactPunch_heavy_001", "impactPunch_heavy_002",
+			"impactPunch_heavy_003", "impactPunch_heavy_004"], "gain_db": 3.0, "pitch": 0.06, "pitch_base": 0.85},
+	# A shot that hits a wall (or a target that can't take it): a quiet thud,
+	# so "did I hit?" is never ambiguous.
+	&"wall": {"clips": ["impactSoft_medium_000", "impactSoft_medium_001", "impactSoft_medium_002",
+			"impactSoft_medium_003", "impactSoft_medium_004"], "gain_db": -9.0, "pitch": 0.1, "pitch_base": 1.2},
 	&"death": {"clips": ["impactPunch_heavy_000", "impactPunch_heavy_001", "impactPunch_heavy_002",
 			"impactPunch_heavy_003", "impactPunch_heavy_004"], "gain_db": 2.0, "pitch": 0.1},
+	# Layered under every death: a low, soft thump (the "splat" body).
+	&"death_thump": {"clips": ["impactSoft_medium_000", "impactSoft_medium_001", "impactSoft_medium_002",
+			"impactSoft_medium_003", "impactSoft_medium_004"], "gain_db": 2.0, "pitch": 0.05, "pitch_base": 0.6},
 	&"jump": {"clips": ["phaseJump1", "phaseJump2"], "gain_db": -6.0, "pitch": 0.05},
 	&"land": {"clips": ["impactSoft_medium_000", "impactSoft_medium_001", "impactSoft_medium_002",
 			"impactSoft_medium_003", "impactSoft_medium_004"], "gain_db": -8.0, "pitch": 0.1},
@@ -45,6 +57,14 @@ const LIBRARY := {
 
 ## event -> Array[AudioStream] (the library clips, loaded once).
 var _library_clips: Dictionary = {}
+
+## Hit-type impacts (hit / crit / wall) sounding at once. An 8-actor brawl
+## used to stack a new player per hit; past the cap an AI-only hit is
+## skipped and a player-involved one steals the oldest voice.
+const MAX_HIT_VOICES := 4
+## AI-vs-AI impacts play this much quieter than the player's own fights.
+const AI_HIT_GAIN_DB := -6.0
+var _hit_voices: Array[AudioStreamPlayer] = []
 
 # UI sounds
 @export var ui_click_sound: AudioStream
@@ -85,34 +105,63 @@ func _load_default_gameplay_sounds() -> void:
 		_library_clips[event] = clips
 
 ## One gameplay event: the export override if set, else a random library clip
-## with the event's gain and pitch jitter.
-func _play_event(event: StringName, override: AudioStream) -> void:
+## with the event's gain and pitch jitter. extra_db stacks on the gain.
+## Returns the player (null when muted or the event has no clip).
+func _play_event(event: StringName, override: AudioStream, extra_db: float = 0.0) -> AudioStreamPlayer:
 	var entry: Dictionary = LIBRARY[event]
+	var pitch_base: float = entry.get("pitch_base", 1.0)
 	if override:
-		play_sfx(override, entry["pitch"])
-		return
+		return play_sfx(override, entry["pitch"], extra_db, pitch_base)
 	var clips: Array = _library_clips.get(event, [])
 	if clips.is_empty():
-		return
-	play_sfx(clips[randi() % clips.size()], entry["pitch"], entry["gain_db"])
+		return null
+	return play_sfx(clips[randi() % clips.size()], entry["pitch"], entry["gain_db"] + extra_db, pitch_base)
 
 ## For probes: every library event resolved to at least one clip.
 func get_library_clip_count(event: StringName) -> int:
 	return (_library_clips.get(event, []) as Array).size()
 
-func play_sfx(stream: AudioStream, pitch_random: float = 0.0, volume_db: float = 0.0) -> void:
+func play_sfx(stream: AudioStream, pitch_random: float = 0.0, volume_db: float = 0.0,
+		pitch_base: float = 1.0) -> AudioStreamPlayer:
 	if not sfx_enabled or not stream:
-		return
+		return null
 
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.volume_db = volume_db
 	player.bus = AudioServer.get_bus_name(_sfx_bus)
+	player.pitch_scale = pitch_base
 	if pitch_random > 0.0:
-		player.pitch_scale = 1.0 + randf_range(-pitch_random, pitch_random)
+		player.pitch_scale = pitch_base + randf_range(-pitch_random, pitch_random)
 	player.finished.connect(func() -> void: player.queue_free())
 	add_child(player)
 	player.play()
+	return player
+
+## A hit-type impact through the voice cap (see MAX_HIT_VOICES).
+func _play_hit_voice(event: StringName, override: AudioStream, involves_player: bool) -> AudioStreamPlayer:
+	_prune_hit_voices()
+	if _hit_voices.size() >= MAX_HIT_VOICES:
+		if not involves_player:
+			return null
+		var oldest: AudioStreamPlayer = _hit_voices.pop_front()
+		oldest.stop()
+		oldest.queue_free()
+	var player := _play_event(event, override, 0.0 if involves_player else AI_HIT_GAIN_DB)
+	if player:
+		_hit_voices.append(player)
+	return player
+
+func _prune_hit_voices() -> void:
+	for i in range(_hit_voices.size() - 1, -1, -1):
+		var p = _hit_voices[i]
+		if not is_instance_valid(p) or p.is_queued_for_deletion() or not p.playing:
+			_hit_voices.remove_at(i)
+
+## For probes: the hit-type voices sounding now.
+func get_hit_voices() -> Array[AudioStreamPlayer]:
+	_prune_hit_voices()
+	return _hit_voices
 
 func play_music(stream: AudioStream) -> void:
 	if not music_enabled or not stream:
@@ -139,11 +188,23 @@ func _start_default_music() -> void:
 func stop_music() -> void:
 	_stop_music()
 
-func play_hit() -> void:
-	_play_event(&"hit", hit_sound)
+## A landed hit (HitFeel.on_hit). A crit plays the heavier crit set; an
+## AI-vs-AI hit plays AI_HIT_GAIN_DB quieter. Capped at MAX_HIT_VOICES.
+func play_hit(is_critical: bool = false, involves_player: bool = true) -> void:
+	if is_critical:
+		_play_hit_voice(&"crit", null, involves_player)
+	else:
+		_play_hit_voice(&"hit", hit_sound, involves_player)
 
+## A shot that struck a wall, or a target that couldn't take damage.
+func play_wall_hit(involves_player: bool = true) -> void:
+	_play_hit_voice(&"wall", null, involves_player)
+
+## A death: the heavy punch over a low thump.
 func play_death() -> void:
 	_play_event(&"death", death_sound)
+	if death_sound == null:
+		_play_event(&"death_thump", null)
 
 func play_jump() -> void:
 	_play_event(&"jump", jump_sound)
