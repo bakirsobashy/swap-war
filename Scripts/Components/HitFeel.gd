@@ -23,6 +23,7 @@ const KillChip := preload("res://Scripts/FX/KillChip.gd")
 const PaintRing := preload("res://Scripts/FX/PaintRing.gd")
 const SwapVignette := preload("res://Scripts/FX/SwapVignette.gd")
 const SwingTrail := preload("res://Scripts/FX/SwingTrail.gd")
+const Shatter := preload("res://Scripts/FX/Shatter.gd")
 
 const TUNING: Dictionary = {
 	# Hit-stop: REAL milliseconds spent at hitstop_scale.
@@ -126,6 +127,17 @@ const TUNING: Dictionary = {
 	"hazard_flash_seconds": 0.15,
 	# Spark points stay this far inside the hazard's ends.
 	"spark_edge_inset": 4.0,
+	# Weapon break (WeaponBase._break_weapon → on_weapon_break): the sprite
+	# cut into shards that fly apart, a flash-star where it broke, a few
+	# grey-paper puffs, and a camera kick when it was the player's weapon.
+	"break_shards": 4,
+	"break_seconds": 0.7,
+	"break_star_radius": 26.0,
+	"break_star_seconds": 0.09,
+	"break_poof": 6,
+	# Shards inherit this share of the weapon's own velocity.
+	"break_inherit": 0.4,
+	"shake_player_break": 0.2,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -381,6 +393,29 @@ func on_weapon_pickup(weapon: Node2D, holder: Node) -> void:
 	var color: Color = TeamPalette.color(team.team_id) if team else Color.WHITE
 	PaintRing.spawn(effects, weapon, color, float(TUNING["pickup_ring_from"]), float(TUNING["pickup_ring_to"]),
 			float(TUNING["pickup_ring_width"]), float(TUNING["pickup_ring_seconds"]))
+
+## A weapon wore out (WeaponBase._break_weapon, just before it frees
+## itself): its sprite shatters into shards that fly apart, a flash-star
+## marks the break, a few paper puffs, and the camera kicks if the player
+## was holding it. `holder` may be null (it can break lying free).
+func on_weapon_break(weapon: Node2D, holder) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var sprite := weapon.get_node_or_null("Visuals/Sprite2D") as Sprite2D
+	var center := weapon.global_position
+	if sprite:
+		center = sprite.global_transform * sprite.get_rect().get_center()
+		var push := Vector2.ZERO
+		if weapon is RigidBody2D:
+			push = (weapon as RigidBody2D).linear_velocity * float(TUNING["break_inherit"])
+		Shatter.spawn(effects, sprite, int(TUNING["break_shards"]), float(TUNING["break_seconds"]), push)
+	ImpactFX.impact_star(effects, center, float(TUNING["break_star_radius"]), float(TUNING["break_star_seconds"]))
+	ImpactFX.poof(effects, center, int(TUNING["break_poof"]))
+	if _is_player(holder):
+		shake(TUNING["shake_player_break"])
 
 ## A twinkle on a random point of a pickable weapon's sprite.
 func on_weapon_glint(weapon: Node2D) -> void:

@@ -53,6 +53,10 @@ const LIBRARY := {
 	&"pickup": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 10.0, "pitch": 0.1},
 	&"drop": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
 			"impactMetal_light_003", "impactMetal_light_004"], "gain_db": -2.0, "pitch": 0.1},
+	# A weapon wearing out: the metal clank pitched down and louder than a
+	# drop, so it reads as a snap, not a clatter.
+	&"weapon_break": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
+			"impactMetal_light_003", "impactMetal_light_004"], "gain_db": 3.0, "pitch": 0.05, "pitch_base": 0.7},
 }
 
 ## event -> Array[AudioStream] (the library clips, loaded once).
@@ -229,6 +233,10 @@ func play_pickup() -> void:
 
 func play_drop() -> void:
 	_play_event(&"drop", drop_sound)
+
+## A weapon wore out and shattered. AI-only breaks play AI_HIT_GAIN_DB quieter.
+func play_weapon_break(involves_player: bool = true) -> void:
+	_play_event(&"weapon_break", null, 0.0 if involves_player else AI_HIT_GAIN_DB)
 
 func play_ui_click() -> void:
 	play_sfx(ui_click_sound, 0.0)

@@ -15,6 +15,11 @@ extends SceneTree
 ##   D. A free, resting, pickable weapon glints within the glint interval; a
 ##      held weapon and one still in its fresh-drop pickup cooldown never do.
 ##   E. HitFeel's master switch silences all of it.
+##   F. A held weapon wearing out shatters: its own texture cut into shards
+##      that tile it, start where the weapon was, fly apart and free; a
+##      flash-star + puff where it broke; the camera kicks for the player's
+##      weapon only; the weapon is gone and the fighter unarmed; with the
+##      master switch off it still breaks, silently.
 ##
 ## `-s` discipline: runtime load() only, untyped vars, no game-class
 ## annotations, autoloads via guarded /root paths.
@@ -233,5 +238,113 @@ func _probe(tm) -> void:
 			"E: master switch off -> no poof, grow-in, dust, glint, flash or ring (%d effects)" % any_fx.size())
 	hf.enabled = true
 
+	await _break_checks(inst, effects, actor, w2)
+
 	inst.queue_free()
 	await physics_frame
+
+func _shatters(nodes: Array) -> Array:
+	var out: Array = []
+	for c in nodes:
+		if c.has_method("get_shards"):
+			out.append(c)
+	return out
+
+## 7-point impact stars (Polygon2D, 14 outline points).
+func _impact_stars(nodes: Array) -> Array:
+	var out: Array = []
+	for c in nodes:
+		if c.get_child_count() == 2 and c.get_child(0) is Polygon2D and c.get_child(0).polygon.size() == 14:
+			out.append(c)
+	return out
+
+## F: a held weapon wearing out shatters into shards of its own art.
+func _break_checks(inst, effects, actor, held) -> void:
+	print("\n=== F: break shatter ===")
+	var holder = actor.get_node("WeaponHolder")
+	_check(holder.current_weapon == held, "F: the fighter holds the weapon that will break")
+	var settings = root.get_node_or_null("/root/SettingsManager")
+	var shake_was = settings.screen_shake_enabled if settings else true
+	if settings:
+		settings.screen_shake_enabled = true
+	var cam = inst.get_node("Camera2D")
+	actor.is_player = true
+	await _physics(3)
+	var sprite = held.get_node("Visuals/Sprite2D")
+	var tex = sprite.texture
+	var tex_size: Vector2 = tex.get_size()
+	var rect_global := Rect2(sprite.global_transform * sprite.get_rect().position, Vector2.ZERO)
+	for corner in [sprite.get_rect().position, Vector2(sprite.get_rect().end.x, sprite.get_rect().position.y),
+			sprite.get_rect().end, Vector2(sprite.get_rect().position.x, sprite.get_rect().end.y)]:
+		rect_global = rect_global.expand(sprite.global_transform * corner)
+	var center: Vector2 = sprite.global_transform * sprite.get_rect().get_center()
+	cam.trauma = 0.0
+	var before: Array = effects.get_children()
+	held._lose_durability(held.current_durability)   # the last use wears it out
+	var fresh := _new(effects, before)
+	# The short-lived parts first, before any frame passes.
+	var stars := _impact_stars(fresh)
+	_check(not stars.is_empty() and stars[0].global_position.distance_to(center) < 2.0,
+			"F: a flash-star marks where it broke")
+	_check(not _poofs(fresh).is_empty(), "F: with a puff")
+	_check(float(cam.trauma) > 0.0, "F: the player's weapon breaking kicks the camera (%.2f)" % float(cam.trauma))
+	var shatters := _shatters(fresh)
+	_check(shatters.size() == 1, "F: breaking spawns one shatter")
+	if shatters.size() == 1:
+		var shards: Array = shatters[0].get_shards()
+		_check(shards.size() == int(hf.TUNING["break_shards"]), "F: cut into %d shards" % shards.size())
+		var same_art := true
+		var inside := true
+		var covered := 0.0
+		var long_x: bool = sprite.get_rect().size.x >= sprite.get_rect().size.y
+		for s in shards:
+			same_art = same_art and s.texture == tex and s.region_enabled
+			inside = inside and rect_global.grow(1.0).has_point(s.global_position)
+			covered += s.region_rect.size.x if long_x else s.region_rect.size.y
+		_check(same_art, "F: every shard is a slice of the weapon's own texture")
+		_check(is_equal_approx(covered, tex_size.x if long_x else tex_size.y),
+				"F: the slices tile the whole texture (%.0f px)" % covered)
+		_check(inside, "F: the shards start where the weapon was")
+		var spread0 := 0.0
+		for s in shards:
+			spread0 += s.global_position.distance_to(center)
+		await _physics(12)
+		var spread1 := 0.0
+		for s in shards:
+			spread1 += s.global_position.distance_to(center)
+		_check(spread1 > spread0 + 20.0, "F: the shards fly apart (%.0f -> %.0f px total)" % [spread0, spread1])
+		var shatter_ref = weakref(shatters[0])
+		await _physics(60)
+		_check(shatter_ref.get_ref() == null, "F: the shatter frees itself")
+	_check(holder.current_weapon == null and (not is_instance_valid(held) or held.is_queued_for_deletion()),
+			"F: the weapon is gone and the fighter unarmed")
+
+	# An AI's weapon: the shatter plays, the camera stays still.
+	actor.is_player = false
+	var sword = load("res://Scenes/Weapons/Sword.tscn").instantiate()
+	inst.add_child(sword)
+	sword.global_position = actor.global_position + Vector2(0, -300)
+	await _physics(3)
+	holder._equip_weapon(sword)
+	await _physics(3)
+	cam.trauma = 0.0
+	before = effects.get_children()
+	sword._lose_durability(sword.current_durability)
+	_check(_shatters(_new(effects, before)).size() == 1 and float(cam.trauma) == 0.0,
+			"F: an AI's weapon shatters without a camera kick")
+
+	# Master switch.
+	var sword2 = load("res://Scenes/Weapons/Sword.tscn").instantiate()
+	inst.add_child(sword2)
+	sword2.global_position = actor.global_position + Vector2(0, -300)
+	await _physics(3)
+	holder._equip_weapon(sword2)
+	await _physics(3)
+	hf.enabled = false
+	before = effects.get_children()
+	sword2._lose_durability(sword2.current_durability)
+	_check(_new(effects, before).is_empty() and holder.current_weapon == null,
+			"F: master switch off -> it still breaks, with no shatter")
+	hf.enabled = true
+	if settings:
+		settings.screen_shake_enabled = shake_was

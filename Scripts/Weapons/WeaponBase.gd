@@ -330,7 +330,15 @@ func _lose_durability(amount: int) -> void:
 
 
 func _break_weapon() -> void:
-	# Placeholder break feedback.
+	# Shatter + break sound before anything moves: the effect copies the
+	# sprite where it is now, and this node frees at the end of the frame.
+	var holder = _holder if _held and is_instance_valid(_holder) else null
+	if HitFeel:
+		HitFeel.on_weapon_break(self, holder)
+	if AudioManager:
+		# A free weapon breaking has no AI to blame: play it full volume.
+		var involves_player: bool = holder == null or ("is_player" in holder and bool(holder.is_player))
+		AudioManager.play_weapon_break(involves_player)
 	if _holder:
 		var holder_weapon := _holder.get_node_or_null("WeaponHolder")
 		if holder_weapon:
