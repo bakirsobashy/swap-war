@@ -12,6 +12,7 @@ extends Node2D
 
 const FLASH_SHADER := preload("res://Assets/Shaders/hit_flash.gdshader")
 const Hats := preload("res://Scripts/Components/Hats.gd")
+const TeamBadgeScript := preload("res://Scripts/UI/TeamBadge.gd")
 
 ## Full-white hold, then the fade back to the texture (scaled seconds).
 const FLASH_HOLD_SECONDS := 0.03
@@ -45,6 +46,10 @@ var _squash: Vector2 = Vector2.ONE
 ## material) and mirrors with the body's facing.
 var _hat_id: int = -1
 var _hat: Sprite2D = null
+## The team symbol on the belly (TeamBadge.gd, colour-blind support): a child
+## of the body sprite, so it shares its flicker, flash and squash. TeamMember
+## sets its team.
+var _badge: Node2D = null
 
 func _ready() -> void:
 	_lag_offset = position
@@ -52,6 +57,8 @@ func _ready() -> void:
 		_flash_material = ShaderMaterial.new()
 		_flash_material.shader = FLASH_SHADER
 		_sprite.material = _flash_material
+		_badge = TeamBadgeScript.new()
+		_sprite.add_child(_badge)
 
 func _physics_process(delta: float) -> void:
 	_update_position_lag(delta)
@@ -90,6 +97,14 @@ func get_hat_sprite() -> Sprite2D:
 
 func get_hat_texture() -> Texture2D:
 	return Hats.texture(_hat_id)
+
+## The belly's team symbol (TeamMember calls this on every team change).
+func set_team_symbol(team_id: int) -> void:
+	if _badge:
+		_badge.set_team(team_id)
+
+func get_team_badge() -> Node2D:
+	return _badge
 
 ## White flash: full white for FLASH_HOLD_SECONDS, then fades out.
 func flash() -> void:

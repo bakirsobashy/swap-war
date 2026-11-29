@@ -5,7 +5,9 @@ extends Control
 ## ring that empties clockwise and an ink digit. During TeamManager's swap
 ## preview (PREVIEW_LEAD s before a swap) the digit takes the PLAYER's next
 ## team colour — ink-outlined, the light colours are faint on paper — and a
-## "SWAP!" tag appears, matching the overhead ActorMarker preview.
+## "SWAP!" tag appears, matching the overhead ActorMarker preview. With the
+## Settings "Team Symbols" toggle on, that team's TeamSymbols shape sits on
+## the disc's lower-left edge too, opposite the tag.
 
 const DISC_TEXTURE := preload("res://Assets/ui/ui-2.0/scribble_ui/x1/buttons/round_normal.png")
 ## round_normal.png's ink circle: centre (35.5, 35.5), diameter 56, in 74x76.
@@ -16,6 +18,11 @@ const RING_WIDTH := 7.0
 const RING_TRACK := Color(0.882, 0.863, 0.804)
 const RING_FILL := Color(1.0, 0.894, 0.361)     # kit highlighter
 const PREVIEW_OUTLINE := 8
+## Preview symbol: radius and where on the disc (fraction of the disc
+## diameter from the centre, lower-left).
+const SYMBOL_RADIUS := 11.0
+const SYMBOL_SPOT := Vector2(-0.36, 0.36)
+const SYMBOL_INK := 2.5
 
 @export var pulse_start_seconds: int = 3
 @export var tick_sound: AudioStream = preload("res://Assets/ui/Sounds/switch-b.ogg")
@@ -29,6 +36,7 @@ var _fraction: float = 1.0
 var _stopped := false
 var _preview_on := false
 var _preview_color: Color = TeamPalette.INK
+var _preview_team := -1
 
 
 func _ready() -> void:
@@ -62,6 +70,9 @@ func _draw() -> void:
 	draw_arc(center, radius, 0.0, TAU, 64, RING_TRACK, RING_WIDTH, true)
 	if _fraction > 0.0:
 		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * _fraction, 64, RING_FILL, RING_WIDTH, true)
+	if get_preview_symbol() >= 0:
+		TeamSymbols.draw(self, _preview_team, center + SYMBOL_SPOT * diameter, SYMBOL_RADIUS,
+				_preview_color, TeamPalette.INK, SYMBOL_INK)
 
 
 ## Call every frame with the remaining swap time and total interval. `stopped`
@@ -91,16 +102,20 @@ func _set_fraction(value: float) -> void:
 func _on_next_teams_rolled(next_teams: Dictionary) -> void:
 	_preview_on = true
 	_preview_color = TeamPalette.INK
+	_preview_team = -1
 	for actor in next_teams:
 		if is_instance_valid(actor) and "is_player" in actor and bool(actor.is_player):
-			_preview_color = TeamPalette.color(int(next_teams[actor]))
+			_preview_team = int(next_teams[actor])
+			_preview_color = TeamPalette.color(_preview_team)
 			break
 	_apply_digit_style()
+	queue_redraw()
 
 
 func _on_preview_cleared() -> void:
 	_preview_on = false
 	_apply_digit_style()
+	queue_redraw()
 
 
 func _apply_digit_style() -> void:
@@ -119,6 +134,14 @@ func is_preview_on() -> bool:
 
 func get_preview_color() -> Color:
 	return _preview_color
+
+
+## The player's next team shape the badge draws (TeamSymbols.Shape), -1 when
+## it draws none (no preview, no player, or team symbols off).
+func get_preview_symbol() -> int:
+	if not _preview_on or not TeamSymbols.enabled():
+		return -1
+	return TeamSymbols.shape(_preview_team)
 
 
 func _play_tick() -> void:

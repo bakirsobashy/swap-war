@@ -14,7 +14,7 @@ script = ExtResource("1_script")
 
 [node name="VBox" type="VBoxContainer" parent="." unique_id=332680952]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="Header" type="HBoxContainer" parent="VBox" unique_id=930100090]
 layout_mode = 2
@@ -47,7 +47,7 @@ icon_alignment = 1
 [node name="Rows" type="GridContainer" parent="VBox" unique_id=930100092]
 layout_mode = 2
 theme_override_constants/h_separation = 28
-theme_override_constants/v_separation = 12
+theme_override_constants/v_separation = 10
 columns = 2
 
 [node name="SFXLabel" type="Label" parent="VBox/Rows" unique_id=1881925599]
@@ -129,7 +129,7 @@ text = "Auto Attack"
 vertical_alignment = 1
 
 [node name="AutoAttackRow" type="HBoxContainer" parent="VBox/Rows" unique_id=812345683]
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
@@ -153,7 +153,7 @@ text = "Screen Shake"
 vertical_alignment = 1
 
 [node name="ShakeRow" type="HBoxContainer" parent="VBox/Rows" unique_id=930100095]
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
@@ -168,6 +168,30 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"HintLabel"
 text = "camera kick on hits"
+vertical_alignment = 1
+
+[node name="SymbolsLabel" type="Label" parent="VBox/Rows" unique_id=930100098]
+layout_mode = 2
+theme_type_variation = &"RowLabel"
+text = "Team Symbols"
+vertical_alignment = 1
+
+[node name="SymbolsRow" type="HBoxContainer" parent="VBox/Rows" unique_id=930100099]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="TeamSymbolsCheck" type="CheckButton" parent="VBox/Rows/SymbolsRow" unique_id=930100100]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="SymbolsHint" type="Label" parent="VBox/Rows/SymbolsRow" unique_id=930100101]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HintLabel"
+text = "a shape for every team colour"
 vertical_alignment = 1
 
 [node name="Spacer" type="Control" parent="VBox" unique_id=570540419]
@@ -201,6 +225,8 @@ mouse_filter = 2
 [connection signal="toggled" from="VBox/Rows/AutoAttackRow/AutoAttackCheck" to="." method="_play_click" unbinds=1]
 [connection signal="toggled" from="VBox/Rows/ShakeRow/ScreenShakeCheck" to="." method="_on_screen_shake_toggled"]
 [connection signal="toggled" from="VBox/Rows/ShakeRow/ScreenShakeCheck" to="." method="_play_click" unbinds=1]
+[connection signal="toggled" from="VBox/Rows/SymbolsRow/TeamSymbolsCheck" to="." method="_on_team_symbols_toggled"]
+[connection signal="toggled" from="VBox/Rows/SymbolsRow/TeamSymbolsCheck" to="." method="_play_click" unbinds=1]
 [connection signal="pressed" from="VBox/CustomizeTouchBtn" to="." method="_on_customize_touch_pressed"]
 [connection signal="pressed" from="VBox/CustomizeTouchBtn" to="." method="_play_click"]
 [connection signal="pressed" from="VBox/Header/SettingsDefaultsBtn" to="." method="_on_defaults_pressed"]

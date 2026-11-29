@@ -171,6 +171,7 @@ func _update_row(actor: Node) -> void:
 	var team_id := TeamManager.get_team(actor) if TeamManager else 0
 	var score: int = ScoreManager.get_score(actor) if ScoreManager else 0
 	entry["dot"].color = _team_color(team_id)
+	entry["dot"].team_id = team_id
 	entry["score"].text = str(score)
 	entry["last"] = score
 	entry["hat"].texture = _hat_texture(actor)

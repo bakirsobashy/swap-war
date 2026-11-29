@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends PanelContainer
 
-## Audio / touch-controls / auto-attack / screen-shake settings card, shared by the main menu
+## Audio / touch-controls / auto-attack / screen-shake / team-symbols settings card, shared by the main menu
 ## and the in-match pause menu. Every change goes straight through the
 ## SettingsManager setters, so it is persisted and applied immediately (the
 ## live TouchControls re-gate on setting_changed mid-match).
@@ -30,6 +30,7 @@ const INACTIVE_TINT := Color(1, 1, 1, 0.4)
 @onready var touch_stepper: Stepper = %TouchStepper
 @onready var auto_attack_check: CheckButton = %AutoAttackCheck
 @onready var screen_shake_check: CheckButton = %ScreenShakeCheck
+@onready var team_symbols_check: CheckButton = %TeamSymbolsCheck
 @onready var customize_touch_btn: Button = %CustomizeTouchBtn
 
 func _ready() -> void:
@@ -52,6 +53,7 @@ func refresh() -> void:
 	touch_stepper.set_selected_no_signal(SettingsManager.touch_controls_mode)
 	auto_attack_check.set_pressed_no_signal(SettingsManager.auto_attack_enabled)
 	screen_shake_check.set_pressed_no_signal(SettingsManager.screen_shake_enabled)
+	team_symbols_check.set_pressed_no_signal(SettingsManager.team_symbols_enabled)
 	_refresh_audio_ui()
 
 ## First control for keyboard/gamepad focus (MenuFocus).
@@ -75,7 +77,7 @@ func toggle_music() -> void:
 func _on_back_pressed() -> void:
 	back_requested.emit()
 
-## DEFAULTS: audio, touch mode, auto attack and screen shake back to factory values.
+## DEFAULTS: audio, touch mode, auto attack, screen shake and team symbols back to factory values.
 func _on_defaults_pressed() -> void:
 	if SettingsManager:
 		SettingsManager.reset_settings_to_defaults()
@@ -110,6 +112,10 @@ func _on_auto_attack_toggled(enabled: bool) -> void:
 func _on_screen_shake_toggled(enabled: bool) -> void:
 	if SettingsManager:
 		SettingsManager.set_screen_shake_enabled(enabled)
+
+func _on_team_symbols_toggled(enabled: bool) -> void:
+	if SettingsManager:
+		SettingsManager.set_team_symbols_enabled(enabled)
 
 ## Mute icons; a muted channel's volume slider fades out.
 func _refresh_audio_ui() -> void:
