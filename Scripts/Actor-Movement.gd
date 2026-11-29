@@ -57,11 +57,16 @@ var _touch_controls = null
 ## TOUCH_AIM_HOLD_ON_RELEASE is on). Zero until the stick is first used.
 var _last_stick_aim: Vector2 = Vector2.ZERO
 
-## Timestamps of the most recent REAL mouse and touch input. Emulated
+## Timestamps of the most recent REAL mouse, touch and gamepad input. Emulated
 ## mouse-from-touch events are excluded (they carry the emulation device id),
 ## so taps on menus never register as mouse activity.
 var _last_mouse_msec: int = -1
 var _last_touch_msec: int = 0
+var _last_pad_msec: int = -1
+
+## A stick has to move this far to count as gamepad activity (resting sticks
+## drift and send tiny motion events).
+const PAD_ACTIVITY_AXIS: float = 0.35
 
 func _ready() -> void:
 	add_to_group("actors")
@@ -71,6 +76,11 @@ func _input(event: InputEvent) -> void:
 		_last_touch_msec = Time.get_ticks_msec()
 	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
 		_last_mouse_msec = Time.get_ticks_msec()
+	elif event is InputEventJoypadButton:
+		_last_pad_msec = Time.get_ticks_msec()
+	elif event is InputEventJoypadMotion \
+			and absf((event as InputEventJoypadMotion).axis_value) >= PAD_ACTIVITY_AXIS:
+		_last_pad_msec = Time.get_ticks_msec()
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	# Capture previous grounded state before this frame's ground check,
@@ -195,12 +205,23 @@ func _update_drop_timer(delta: float) -> void:
 func _pointer_over_ui() -> bool:
 	return get_viewport().gui_get_hovered_control() != null
 
+## A left click on a HUD button (the pause button): Attack's mouse binding
+## registers in the Input singleton even though the GUI handled the click.
+## Only the mouse is gated — the gamepad trigger still fires while an idle
+## cursor happens to rest over the button.
+func _click_over_ui() -> bool:
+	return _is_ui_click(_pointer_over_ui())
+
+## The gate itself, split out for probes (headless can't make the GUI hover):
+## only a held left mouse button over a Control counts.
+func _is_ui_click(pointer_over_ui: bool) -> bool:
+	return pointer_over_ui and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
 func _get_attack_input() -> bool:
 	if is_player:
-		# Manual input always works, in both modes — except a click on a HUD
-		# button (the pause button): Attack is the left mouse button, and the
-		# Input singleton registers the click even though the GUI handled it.
-		if Input.is_action_just_pressed("Attack") and not _pointer_over_ui():
+		# Manual input always works, in both modes — except a mouse click on a
+		# HUD button (_click_over_ui).
+		if Input.is_action_just_pressed("Attack") and not _click_over_ui():
 			return true
 		if _auto_attack_enabled() and _weapon_holder \
 				and _weapon_holder.is_holding_weapon():
@@ -208,14 +229,12 @@ func _get_attack_input() -> bool:
 			if weapon == null:
 				return false
 			if weapon.is_ranged():
-				# Ranged auto-fire is touch-only (scope): fires while the aim
-				# stick is deflected past its deadzone. PC ranged stays
-				# mouse + click. Held-true every tick is safe — weapons
-				# self-throttle their own cooldowns (the AI's held
-				# wants_attack is the same pattern).
-				var tc = _get_touch_controls()
-				return tc != null \
-					and tc.get_aim_stick_value().length_squared() > 0.0
+				# Ranged auto-fire is for aim sticks (touch, or a gamepad's
+				# right stick): fires while one is deflected past its
+				# deadzone. Mouse ranged stays aim + click. Held-true every
+				# tick is safe — weapons self-throttle their own cooldowns
+				# (the AI's held wants_attack is the same pattern).
+				return _aim_stick_deflected()
 			# Melee (PC and touch): swing whenever the swing would land on a
 			# hostile. No aim help — the player aims, Auto Attack only pulls
 			# the trigger. Returning held-true is paced by MeleeWeapon's
@@ -308,6 +327,26 @@ func _is_touch_input_recent() -> bool:
 	return DisplayServer.is_touchscreen_available() \
 		and _last_touch_msec >= _last_mouse_msec
 
+## True when the gamepad was used more recently than the mouse. Touch and pad
+## both aim with a stick, so they share the stick rules in _get_target_aim.
+func _is_pad_input_recent() -> bool:
+	return _last_pad_msec > _last_mouse_msec
+
+func _is_stick_input_recent() -> bool:
+	return _is_touch_input_recent() or _is_pad_input_recent()
+
+## The gamepad right stick (the Aim_* actions), zero inside its deadzone.
+func _get_pad_aim() -> Vector2:
+	return Input.get_vector("Aim_Left", "Aim_Right", "Aim_Up", "Aim_Down")
+
+## Either aim stick (touch or gamepad) is deflected: Auto Attack's ranged
+## auto-fire, and the Bow's held draw.
+func _aim_stick_deflected() -> bool:
+	if _get_pad_aim().length_squared() > 0.0:
+		return true
+	var tc = _get_touch_controls()
+	return tc != null and tc.get_aim_stick_value().length_squared() > 0.0
+
 ## "HUD/TouchControls" resolves in every playable arena (all inherit ArenaBase
 ## which instances HUD). Null-safe for headless
 ## probes where current_scene may be null — callers guard.
@@ -325,26 +364,29 @@ func _get_target_aim() -> Vector2:
 	if is_player:
 		# Auto Attack never steers the aim: the player aims, it only swings
 		# when the blade is already on a hostile (_has_auto_attack_target).
-		# 1. Right aim stick: deflection steers aim AND facing (facing is
-		#    derived from aim in _update_aim — twin-stick play wants both).
+		# 1. An aim stick — the touch one, else the gamepad's right stick:
+		#    deflection steers aim AND facing (facing is derived from aim in
+		#    _update_aim — twin-stick play wants both).
 		var tc = _get_touch_controls()
-		if tc:
-			var stick_value: Vector2 = tc.get_aim_stick_value()
-			if stick_value.length_squared() > 0.0:
-				_last_stick_aim = stick_value.normalized()
-				return _last_stick_aim
-			if TOUCH_AIM_HOLD_ON_RELEASE and _last_stick_aim != Vector2.ZERO \
-					and _is_touch_input_recent() and _is_holding_ranged_weapon():
-				# Held aim only for guns (keeps the firing lane); with melee or
-				# bare hands it made you walk backwards forever.
-				return _last_stick_aim
-		# 2. Touch fallback: with no aim-stick input on a touchscreen the
+		var stick_value: Vector2 = tc.get_aim_stick_value() if tc else Vector2.ZERO
+		if stick_value.length_squared() <= 0.0:
+			stick_value = _get_pad_aim()
+		if stick_value.length_squared() > 0.0:
+			_last_stick_aim = stick_value.normalized()
+			return _last_stick_aim
+		if TOUCH_AIM_HOLD_ON_RELEASE and _last_stick_aim != Vector2.ZERO \
+				and _is_stick_input_recent() and _is_holding_ranged_weapon():
+			# Held aim only for guns (keeps the firing lane); with melee or
+			# bare hands it made you walk backwards forever.
+			return _last_stick_aim
+		# 2. Stick fallback (touch or gamepad): with no aim-stick input the
 		#    player aims along facing — like a classic button-driven mobile
 		#    platformer (mouse-from-touch emulation is disabled during play
 		#    so taps never fire the mouse-bound Attack action).
 		# Facing follows the move stick here — _update_facing skips the player,
 		# so returning the current facing froze it (phones faced right forever).
-		if _is_touch_input_recent():
+		# Moving the real mouse hands aim straight back to the cursor.
+		if _is_stick_input_recent():
 			var move_x := _get_move_input()
 			if move_x != 0.0:
 				return Vector2(signf(move_x), 0.0)
@@ -417,17 +459,16 @@ func _update_attack() -> void:
 		weapon.attack()
 
 ## The attack trigger's HELD state, for charged weapons (the Bow): the
-## player holds Attack (left mouse / the ATTACK touch button — never through
-## the HUD pause button), or with Auto Attack on touch, keeps the aim stick
-## deflected (the draw is loosed when the thumb lifts); the AI holds
-## wants_attack.
+## player holds Attack (left mouse / the gamepad's right trigger or X / the
+## ATTACK touch button — never a mouse click through the HUD pause button),
+## or with Auto Attack keeps an aim stick deflected (touch or gamepad; the
+## draw is loosed when the thumb lifts); the AI holds wants_attack.
 func _get_attack_held() -> bool:
 	if is_player:
-		if Input.is_action_pressed("Attack") and not _pointer_over_ui():
+		if Input.is_action_pressed("Attack") and not _click_over_ui():
 			return true
 		if _auto_attack_enabled():
-			var tc = _get_touch_controls()
-			return tc != null and tc.get_aim_stick_value().length_squared() > 0.0
+			return _aim_stick_deflected()
 		return false
 	if _ai_controller and "wants_attack" in _ai_controller:
 		return _ai_controller.wants_attack

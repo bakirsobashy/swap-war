@@ -747,6 +747,38 @@ theme_type_variation = &"HintLabel"
 text = "win: reach the score target, or have the most kills when time runs out"
 autowrap_mode = 3
 
+[node name="PadHeader" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules" unique_id=930100140]
+layout_mode = 2
+theme_type_variation = &"SubHeaderLabel"
+theme_override_font_sizes/font_size = 24
+text = "gamepad"
+
+[node name="PadKeys" type="GridContainer" parent="Root/Center/HelpPanel/VBox/Columns/Rules" unique_id=930100141]
+layout_mode = 2
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="K1" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100142]
+layout_mode = 2
+theme_type_variation = &"KeyLabel"
+text = "sticks"
+
+[node name="V1" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100143]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "move / aim (push down to drop)"
+
+[node name="K2" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100144]
+layout_mode = 2
+theme_type_variation = &"KeyLabel"
+text = "A · RT · RB · Start"
+
+[node name="V2" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Rules/PadKeys" unique_id=930100145]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "jump · attack · throw · pause"
+
 [node name="BottomSpacer" type="Control" parent="Root/Center/HelpPanel/VBox" unique_id=1158831901]
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2

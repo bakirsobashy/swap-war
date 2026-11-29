@@ -597,7 +597,14 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
 
 #### 6.2 Input and players
 
-4. **Gamepad support.** `project.godot` has no joypad bindings at all.
+4. **Gamepad support.** **Done 2026-11-30, guarded by `gamepad_probe`.**
+   - **Controls:** the left stick or D-pad moves. A, LB or D-pad up jumps. RT or X attacks. RB or Y throws. Start pauses. The right stick aims.
+   - **Aim:** after the right stick is released, a gun holds its aim; anything else aims along movement. Moving the mouse takes aim back.
+   - **Menus:** A accepts and B steps back (Godot 4.7's built-in `ui_accept` and `ui_cancel` had no pad buttons). Focus follows panel switches for key and pad players.
+   - **How to Play** lists the pad controls.
+   - **Not done:** controller glyphs, rumble, and per-device input (that's 6.2.5).
+
+   *Original note:* `project.godot` has no joypad bindings at all.
    - Bind every gameplay action (move, jump, drop, attack, drop weapon, pause) and the `ui_*` menu actions. `MenuFocus` already drives keyboard and gamepad focus in menus.
    - Aim with the right stick: reuse the touch aim-stick path (`TouchControls.get_aim_stick_value` → `Actor-Movement._get_target_aim`).
    - Keep the existing contract that Attack's mouse binding never fires through the HUD pause button.
@@ -635,7 +642,7 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
 
 **Suggested order:**
 1. 6.1.1 colour-blind symbols: small, and protects the core mechanic. *(Done.)*
-2. 6.2.4 gamepad support: unblocks 6.2.5.
+2. 6.2.4 gamepad support: unblocks 6.2.5. *(Done.)*
 3. 6.1.2 fighter identity.
 4. 6.3.8 music: nearly free.
 5. 6.4.13 credits.
@@ -750,10 +757,10 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
 
 ## Next Immediate Actions
 
-*Refreshed 2026-11-30. The original list (main menu, main scene, Phase 1) is done, and so are PR #11's VFX, the desktop perf pass (5.3) and the colour-blind team symbols (6.1.1).*
+*Refreshed 2026-11-30. The original list (main menu, main scene, Phase 1) is done, and so are PR #11's VFX, the desktop perf pass (5.3), the colour-blind team symbols (6.1.1) and gamepad support (6.2.4).*
 
 1. **Final arenas and a follow camera (4.1).** The 62×62-tile arenas at 62 px don't fit the current fixed camera. A closer camera also makes the belly team symbols bigger on screen.
-2. **Gamepad support (6.2.4),** then settle Open Decision 3 (local multiplayer).
+2. **Settle Open Decision 3 (local multiplayer).** Gamepads now work for one player; 6.2.5 would add per-device input.
 3. **Device profiling (5.1 / 5.2 / 5.3):** a web build and a mid-range Android phone, with the same 4-fighter match.
 4. **Music (6.3.8) and credits (6.4.13):** both nearly free.
 

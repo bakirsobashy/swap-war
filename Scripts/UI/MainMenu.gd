@@ -66,8 +66,17 @@ func _ready() -> void:
 func _can_quit() -> bool:
 	return not (OS.has_feature("web") or OS.has_feature("ios"))
 
+func _input(event: InputEvent) -> void:
+	MenuFocus.note_input(event)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if touch_layout_editor.visible:
+		return
+	# B / Esc steps back out of a panel (never quits from the main screen —
+	# only Android's Back does that).
+	if event.is_action_pressed("ui_cancel") and not main_panel.visible:
+		go_back()
+		get_viewport().set_input_as_handled()
 		return
 	for panel: Control in _default_focus:
 		if panel.visible:
@@ -98,10 +107,9 @@ func _show_panel(panel: Control) -> void:
 	weapons_panel.visible = false
 	touch_layout_editor.visible = false
 	panel.visible = true
-	# Drop focus left on a now-hidden button; the next nav press re-seeds it.
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused:
-		focused.release_focus()
+	# Drop focus left on a now-hidden button: the next nav press re-seeds it,
+	# or, for a keys/gamepad player, the new panel's default takes it now.
+	MenuFocus.refocus(get_viewport(), _default_focus.get(panel))
 
 func _on_play_pressed() -> void:
 	_show_panel(options_panel)
