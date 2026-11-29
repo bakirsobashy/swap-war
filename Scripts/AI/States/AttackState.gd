@@ -91,6 +91,11 @@ func _ranged_exchange(enemy: Node2D, dist: float) -> void:
 ## still miss (aim scatter, the blade's shape): step in toward the stand-off
 ## until it lands — standing there would never swing.
 func _melee_exchange(enemy: Node2D, dist: float) -> void:
+	# A throw-built weapon (the Throwing Axe) is thrown from range; it only
+	# swings once the enemy is inside the swing (throw_ready says no there).
+	if owner.throw_ready(enemy):
+		owner.wants_throw = true
+		return
 	var can_swing: bool = owner.melee_swing_ready(enemy)
 	if can_swing:
 		owner.wants_attack = true

@@ -42,3 +42,17 @@ extends Resource
 
 ## Display texture for the weapon when held / on the ground.
 @export var texture: Texture2D = null
+
+## Thrown (new-weapons plan B1): damage at full throw speed, before the
+## speed scaling and the cap. Negative = the weapon's normal damage.
+@export var throw_damage: float = -1.0
+
+## Thrown: launch speed multiplier on WeaponBase.THROW_SPEED.
+@export var throw_speed_mult: float = 1.0
+
+## Built to be thrown (the Throwing Axe): the AI throws it from range
+## instead of closing to swing.
+@export var prefers_throw: bool = false
+
+func get_throw_damage() -> float:
+	return throw_damage if throw_damage >= 0.0 else damage

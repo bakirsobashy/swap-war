@@ -219,6 +219,28 @@ func _register_all() -> void:
 		"follow_offset": Vector2(30.0, -4.0),
 	})
 
+	# Melee: Throwing Axe (new-weapons plan B1) — built to be thrown: a weak
+	# swing, a strong fast throw (any weapon can be thrown; this one is made
+	# for it, and the AI throws it from range).
+	_register({
+		"weapon_name": "Throwing Axe",
+		"scene": "res://Scenes/Weapons/ThrowingAxe.tscn",
+		"icon": "res://Assets/PNG/Weapons/weapon_axe_blades.png",
+		"category": "melee",
+		"damage": 9.0,
+		"attack_cooldown": 0.5,
+		"critical_chance": 0.15,
+		"durability": 10,
+		"knockback": 300.0,
+		"attack_thrust_distance": 30.0,
+		"attack_thrust_duration": 0.2,
+		"slash_arc_degrees": 50.0,
+		"follow_offset": Vector2(22.0, -4.0),
+		"throw_damage": 36.0,
+		"throw_speed_mult": 1.25,
+		"prefers_throw": true,
+	})
+
 	# Ranged: Pistol
 	_register({
 		"weapon_name": "Pistol",
@@ -274,6 +296,12 @@ func _register(values: Dictionary) -> void:
 		d.projectile_lifetime = values["projectile_lifetime"]
 	if values.has("follow_offset"):
 		d.follow_offset = values["follow_offset"]
+	if values.has("throw_damage"):
+		d.throw_damage = values["throw_damage"]
+	if values.has("throw_speed_mult"):
+		d.throw_speed_mult = values["throw_speed_mult"]
+	if values.has("prefers_throw"):
+		d.prefers_throw = values["prefers_throw"]
 	d.texture = load(values["icon"]) as Texture2D
 	_data[d.weapon_name] = d
 	_order.append(d.weapon_name)

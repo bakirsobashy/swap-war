@@ -1,6 +1,6 @@
 # Plan: the new weapon sprites (`Assets/new_items/`)
 
-**Status:** Phase A implemented (2026-11-29, see "Phase A as built" at the end); Phase B planned. **Date:** 2026-11-29.
+**Status:** Phase A and B1 (throwing) implemented 2026-11-29; see the "as built" sections at the end. B2–B4 are planned. **Date:** 2026-11-29.
 
 ## What arrived
 
@@ -133,3 +133,60 @@ There are five new melee weapons, registered after the Fork. The registry now ho
   - reach is sane, `can_hit` says yes just inside reach and no just past it, and one swing at the edge of reach lands one hit and costs one durability
   - the roster makes sense: Dagger < Sword < Longsword in reach, the Pole out-reaches every other melee weapon, and the Hammer and Pole shove harder than the Sword
 - **Not done:** the Sword and Spear keep their current art, and `axe_double`, `axe_blades`, `axe_large`, the bow set, the staff and the arrow are untouched (Phase B). `Assets/new_items/` is still the untracked source folder.
+
+## B1 throwing as built (2026-11-29)
+
+**Decisions (2026-11-29):**
+- **Drop becomes throw:** E / the DROP touch button throw along the aim. There's no gentle drop on that input any more, and no new button.
+- **Every weapon** can be thrown for damage, plus a dedicated **Throwing Axe**.
+- **Deaths, breaks and despawns still drop gently** (`WeaponHolder.drop_weapon` / `WeaponBase.drop`), because those aren't attacks.
+
+**The throw:**
+- `WeaponHolder.throw_weapon()` → `WeaponBase.throw(aim)`. It's the same release as a drop (the holder lets go, the 0.5 s pickup delay starts), but the weapon launches at `THROW_SPEED` (850 px/s, × `WeaponData.throw_speed_mult`) along the actor's `aim_direction`.
+  - It gets a 120 px/s upward bias, 30% of the thrower's velocity and a 16 rad/s spin.
+  - It leaves the hand 10 px along the aim.
+  - The launch velocity is applied in a deferred call, after the physics callback, as with `drop()`.
+- **While the throw is live:** the mask adds the actors layer, so actor hits register through the weapon body's `body_entered`. The thrower stays out through the collision exception the pickup already set, which is removed when the throw ends. `can_be_picked_up()` is false (so the victim doesn't grab the weapon that hit them), and `is_thrown()` is true.
+- **The throw ends on any of:**
+  - an actor hit (one hit per throw)
+  - touching anything that isn't an actor (world, another weapon), detected in `_integrate_forces`
+  - slowing under 130 px/s after a 120 ms grace
+  - `THROW_MAX_SECONDS` (1.6 s)
+
+  It's then an ordinary ground weapon.
+- **Damage** (`throw_damage_at(speed, crit)`):
+  - The weapon's `WeaponData.get_throw_damage()` (its `throw_damage`, or its normal damage).
+  - Zero below 260 px/s, scaled from 35% up to 100% at 750 px/s, crit ×1.5, and **capped at 45**, so a throw never one-shots. A Hammer crit (51) caps.
+  - The speed is the last contact-free step's (`_flight_speed`), read before the collision response slows the weapon.
+  - It goes through `Health.take_damage(dmg, thrower, dir, crit)`, so HitFeel, attribution and kill scoring all work for the thrower.
+  - Knockback is 70% of the weapon's. One durability per hit, so a throw can shatter a worn weapon.
+  - The thrower's teammates take nothing: the throw just ends.
+- **Feel:** `AudioManager.play_throw()` (the blade whoosh at pitch 0.8) and `HitFeel.on_throw`. It reuses the swing trail: `SwingTrail` keeps sampling while `is_thrown()`, so the spinning tip draws a swirl edged in the thrower's colour.
+
+**Throwing Axe** (`weapon_axe_blades`, 64 px; `ThrowingAxe.gd extends Sword`):
+- Swing: 9 damage, 0.5 s, durability 10, knockback 300.
+- Throw: 36 damage at 1.25× speed (about 1060 px/s).
+- `prefers_throw = true` in the registry. The new `WeaponData` fields are `throw_damage`, `throw_speed_mult` and `prefers_throw`.
+
+**AI:**
+- `AIController.wants_throw` is a new virtual input, reset each tick and silenced by the hazard escape. Actor-Movement reads it with an `in` guard as the AI's Drop_Weapon.
+- `throw_ready(enemy)` needs all of:
+  - holding a `prefers_throw` weapon
+  - a clear 20 px LOS lane
+  - the enemy within `THROW_RANGE` (360 px) but **out of swing reach** (up close the swing is better, and a throw leaves the AI unarmed)
+  - the body facing the enemy
+- `AttackState._melee_exchange` throws when ready. `attack_reach()` grows to `THROW_RANGE` while holding a throw-built weapon, so the AI fights from throwing distance.
+- **Gravity compensation:** `_publish_aim` raises the aim by the drop over the flight time, minus the launch lift. It rotates the sensors' aim, so the deliberate aim error stays.
+- After throwing, the AI is unarmed, and the usual rules (SeekWeapon) send it back for a weapon, often the same one.
+- AIs never throw other weapons.
+
+**UI:** the How to Play line for E now reads "throw weapon (aim with the mouse)". The DROP touch button keeps its action, so it throws now. Its icon still shows the drop art, and a throw icon would be a small follow-up.
+
+**Probe:** `Tools/throw_probe.gd` checks:
+- the release: unarmed, along the aim at speed, spinning, not pickable, the thrower excluded, a trail
+- a full-speed Sword hit: its throw damage or a crit, credited to the thrower, one durability, ends the throw, the exclusion removed
+- the damage curve: none below the minimum, scaled in between, full at full speed, the Hammer crit capped
+- an ally deals nothing, and a thrown kill scores
+- the Throwing Axe: faster, and its 36 damage
+- the player's Drop_Weapon throws, and a death still drops gently
+- an AI with a Throwing Axe throws it, and an AI with a Sword never throws

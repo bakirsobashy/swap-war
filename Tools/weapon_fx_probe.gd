@@ -190,16 +190,19 @@ func _probe(tm) -> void:
 	print("\n=== C: pickup ===")
 	var actor = load("res://Scenes/actor.tscn").instantiate()
 	actor.get_node("AIController").is_ai = false
+	# Pickup off BEFORE it enters the tree: spawned on top of the weapon, it
+	# used to auto-grab it first, and the rig's drop then started the
+	# fresh-drop cooldown — the pickup below was silently refused and the
+	# weapon stayed loose (moving ring, glinting "held" weapon).
+	actor.get_node("PickupArea").monitoring = false
 	actor.position = weapon.global_position + Vector2(0.0, -40.0)
 	inst.get_node("Actors").add_child(actor)
 	actor.get_node("Components/TeamMember").team_id = 3
 	await _physics(2)
-	actor.get_node("PickupArea").set_deferred("monitoring", false)
-	if actor.get_node("WeaponHolder").current_weapon != null:
-		actor.get_node("WeaponHolder").drop_weapon(false)
-		await _physics(2)
+	weapon._pickup_allowed_at_msec = 0
 	before = effects.get_children()
 	actor.get_node("WeaponHolder")._equip_weapon(weapon)
+	_check(weapon.is_held(), "C: setup — the fighter really holds the weapon")
 	var visuals = weapon.get_node("Visuals")
 	_check(visuals.modulate.r > 1.5, "C: the pickup flashes the weapon bright (%.2f)" % visuals.modulate.r)
 	var rings := _rings(_new(effects, before))

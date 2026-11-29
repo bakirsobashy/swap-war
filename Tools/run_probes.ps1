@@ -17,7 +17,7 @@ $probes = @(
 	"weapon_select_probe"
 	"menu_probe", "swap_preview_probe", "audio_probe", "melee_swing_probe", "hit_feel_probe",
 	"swap_fx_probe", "motion_fx_probe", "weapon_fx_probe", "hazard_fx_probe", "hat_probe",
-	"weapon_roster_probe"
+	"weapon_roster_probe", "throw_probe"
 )
 
 $root = Split-Path -Parent $PSScriptRoot

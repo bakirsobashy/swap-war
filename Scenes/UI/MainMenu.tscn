@@ -547,7 +547,7 @@ text = "E"
 [node name="V5" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Controls/Keys" unique_id=930100055]
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-text = "drop weapon"
+text = "throw weapon (aim with the mouse)"
 
 [node name="K6" type="Label" parent="Root/Center/HelpPanel/VBox/Columns/Controls/Keys" unique_id=930100056]
 layout_mode = 2

@@ -53,6 +53,8 @@ const LIBRARY := {
 	&"pickup": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 10.0, "pitch": 0.1},
 	&"drop": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
 			"impactMetal_light_003", "impactMetal_light_004"], "gain_db": -2.0, "pitch": 0.1},
+	# A throw: the blade whoosh, pitched down (a heavier, slower swish).
+	&"throw": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 1.0, "pitch": 0.06, "pitch_base": 0.8},
 	# A weapon wearing out: the metal clank pitched down and louder than a
 	# drop, so it reads as a snap, not a clatter.
 	&"weapon_break": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
@@ -233,6 +235,10 @@ func play_pickup() -> void:
 
 func play_drop() -> void:
 	_play_event(&"drop", drop_sound)
+
+## A weapon thrown (Drop_Weapon).
+func play_throw() -> void:
+	_play_event(&"throw", null)
 
 ## A weapon wore out and shattered. AI-only breaks play AI_HIT_GAIN_DB quieter.
 func play_weapon_break(involves_player: bool = true) -> void:

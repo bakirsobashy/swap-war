@@ -398,8 +398,10 @@ func _update_attack() -> void:
 		return
 	if not _weapon_holder.is_holding_weapon():
 		return
+	# Drop_Weapon throws (new-weapons plan B1): E / the DROP touch button, or
+	# the AI's wants_throw.
 	if _get_drop_weapon_input():
-		_weapon_holder.drop_weapon()
+		_weapon_holder.throw_weapon()
 		return
 	if not _get_attack_input():
 		return
@@ -412,6 +414,8 @@ func _update_attack() -> void:
 func _get_drop_weapon_input() -> bool:
 	if is_player:
 		return Input.is_action_just_pressed("Drop_Weapon")
+	if _ai_controller and "wants_throw" in _ai_controller:
+		return _ai_controller.wants_throw
 	return false
 
 func _apply_friction(state: PhysicsDirectBodyState2D) -> void:

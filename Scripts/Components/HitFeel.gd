@@ -480,6 +480,12 @@ func _hazard_at(pos: Vector2) -> Node2D:
 func next_glint_delay() -> float:
 	return randf_range(float(TUNING["glint_min"]), float(TUNING["glint_max"]))
 
+## A thrown weapon: the swing-trail ribbon follows its spinning tip for as
+## long as the throw is live (SwingTrail samples while is_thrown()), edged in
+## the thrower's colour — who threw it at you reads from the colour.
+func on_throw(weapon: Node2D, thrower: Node) -> void:
+	on_swing(weapon, thrower)
+
 func _effects_for(node: Node) -> Node:
 	if node == null or not node.is_inside_tree():
 		return null

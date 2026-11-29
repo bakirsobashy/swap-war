@@ -45,12 +45,18 @@ const LEDGE_COAST := 0.14
 ## A threat this far above/below us can be passed under or over freely
 ## (is_past_threat).
 const CROSS_LEVEL_BAND := 128.0
+## A throw-built weapon is thrown at enemies this close (and out of swing
+## reach); it also sets the AI's Attack reach while holding one.
+const THROW_RANGE := 360.0
 
 # Virtual inputs read by Actor-Movement.gd
 var move_direction: float = 0.0
 var wants_jump: bool = false
 var wants_attack: bool = false
 var wants_drop: bool = false
+## Throw the held weapon (Actor-Movement reads it with an `in` guard, as the
+## player's Drop_Weapon). Only a weapon built to be thrown is (throw_ready).
+var wants_throw: bool = false
 var aim_direction: Vector2 = Vector2.RIGHT
 ## Body facing the decision layer wants (Actor-Movement ranks it above both
 ## move input and the velocity fallback). 0 = no intent: movement governs.
@@ -140,6 +146,7 @@ func _physics_process(delta: float) -> void:
 	wants_jump = false
 	wants_attack = false
 	wants_drop = false
+	wants_throw = false
 
 	sensors.update(delta)
 	# Team-swap reaction window: the machine HOLDS its state with every
@@ -165,6 +172,7 @@ func _physics_process(delta: float) -> void:
 		wants_jump = false
 		wants_drop = false
 		wants_attack = false
+		wants_throw = false
 
 	_publish_facing()
 	_publish_aim()
@@ -228,6 +236,28 @@ func melee_swing_ready(enemy: Node2D) -> bool:
 	if not is_armed() or is_ranged_armed():
 		return false
 	return weapon_holder.current_weapon.can_hit(enemy)
+
+
+## Holding a weapon built to be thrown (the Throwing Axe).
+func throw_armed() -> bool:
+	if not is_armed():
+		return false
+	var weapon = weapon_holder.current_weapon
+	return is_instance_valid(weapon) and weapon.has_method("prefers_throw") and weapon.prefers_throw()
+
+
+## Throw trigger (new-weapons plan B1): a throw-built weapon, the enemy
+## within THROW_RANGE but out of swing reach (up close the swing is the
+## better move — the throw leaves us unarmed), a clear lane (the same
+## 20 px LOS lane guns fire through), and the body facing it.
+func throw_ready(enemy: Node2D) -> bool:
+	if not throw_armed() or not sensors.has_los_to_enemy:
+		return false
+	var d: float = actor.global_position.distance_to(enemy.global_position)
+	if d > THROW_RANGE or weapon_holder.current_weapon.can_hit(enemy):
+		return false
+	var dx: float = enemy.global_position.x - actor.global_position.x
+	return absf(dx) < 4.0 or signf(dx) == signf(actor.facing_direction)
 
 
 ## The trigger for whatever we hold: the gun's lane + muzzle gate, or the
@@ -303,6 +333,9 @@ func attack_reach() -> float:
 	var reach := attack_range
 	if weapon_holder and weapon_holder.is_holding_weapon() and weapon_holder.current_weapon:
 		reach = maxf(reach, weapon_holder.current_weapon.get_attack_range())
+	# A throw-built weapon fights from throwing distance (Attack throws it).
+	if throw_armed():
+		reach = maxf(reach, THROW_RANGE)
 	return reach
 
 
@@ -339,6 +372,23 @@ func _publish_facing() -> void:
 
 func _publish_aim() -> void:
 	aim_direction = sensors.aim_direction
+	# A throw falls under gravity: aim above the enemy by about what the
+	# weapon drops on its way there (flight time at the launch speed, less
+	# the launch's own upward bias).
+	if throw_armed() and sensors.nearest_enemy and is_instance_valid(sensors.nearest_enemy):
+		var to: Vector2 = sensors.nearest_enemy.global_position - actor.global_position
+		var speed: float = WeaponBase.THROW_SPEED
+		var data = weapon_holder.current_weapon._data
+		if data:
+			speed *= data.throw_speed_mult
+		var t: float = to.length() / maxf(speed, 1.0)
+		var drop: float = 0.5 * float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)) * t * t \
+				- WeaponBase.THROW_LIFT * t
+		if drop > 0.0 and to.length() > 1.0:
+			# Rotate the sensors' aim (it carries the deliberate aim error)
+			# by the correction, rather than replacing it.
+			var correction: float = (to + Vector2(0.0, -drop)).angle() - to.angle()
+			aim_direction = aim_direction.rotated(wrapf(correction, -PI, PI))
 
 
 # --- events ----------------------------------------------------------------------
