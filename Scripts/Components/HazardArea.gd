@@ -87,6 +87,16 @@ func _physics_process(delta: float) -> void:
 			health.take_damage(damage, null, dir)
 		if body is RigidBody2D and not knockback_impulse.is_zero_approx():
 			body.apply_central_impulse(knockback_impulse)
+		_spark(body)
+
+## Sparks off the spike tips under the body, every tick — a blocked hit
+## (respawn-invulnerable) still touched the spikes. Guarded /root lookup:
+## no autoload references here (see the header).
+func _spark(body: Node) -> void:
+	var feel := get_node_or_null("/root/HitFeel")
+	if feel == null or not body is Node2D:
+		return
+	feel.on_hazard_contact(self, (body as Node2D).global_position.x, int(feel.TUNING["spark_hit"]))
 
 ## Health duck-typed: actors keep it at Components/Health. Bodies without it
 ## (weapons, probe dummies) simply are not damageable.

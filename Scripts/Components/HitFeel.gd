@@ -114,6 +114,18 @@ const TUNING: Dictionary = {
 	"glint_size": 15.0,
 	"glint_seconds": 0.4,
 	"glint_rest_speed": 40.0,
+	# Hazards (HazardArea damage ticks → on_hazard_contact; a free weapon
+	# landing on a hazard → sparks instead of dust). Sparks fan up from the
+	# spike tips under the contact, with a quick white flash-star there, and
+	# the hazard's "Visual" flashes brighter.
+	"spark_hit": 12,
+	"spark_weapon": 7,
+	"spark_flash_size": 14.0,
+	"spark_flash_seconds": 0.14,
+	"hazard_flash": 1.7,
+	"hazard_flash_seconds": 0.15,
+	# Spark points stay this far inside the hazard's ends.
+	"spark_edge_inset": 4.0,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -342,6 +354,11 @@ func on_weapon_landed(weapon: Node2D, speed: float, pos: Vector2) -> void:
 	var effects := _effects_for(weapon)
 	if effects == null:
 		return
+	# Metal on spikes: sparks instead of dust.
+	var hazard := _hazard_at(pos)
+	if hazard:
+		on_hazard_contact(hazard, pos.x, int(TUNING["spark_weapon"]))
+		return
 	var hard: float = TUNING["weapon_land_hard_speed"]
 	var s := clampf((speed - min_speed) / maxf(hard - min_speed, 1.0), 0.0, 1.0)
 	var per_side := int(lerpf(float(TUNING["weapon_land_per_side"]), float(TUNING["weapon_land_hard_per_side"]), s))
@@ -378,6 +395,46 @@ func on_weapon_glint(weapon: Node2D) -> void:
 		var r := sprite.get_rect().grow(-4.0)
 		pos = sprite.global_transform * Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
 	ImpactFX.glint(effects, pos, float(TUNING["glint_size"]), float(TUNING["glint_seconds"]))
+
+## Something touched a hazard at world x `at_x`: sparks fan up from the
+## hazard's top edge (the spike tips) there, a quick white flash-star marks
+## the contact, and the hazard's "Visual" child flashes brighter.
+## HazardArea calls this on every damage tick (blocked hits too — touching
+## is enough), via a guarded /root lookup.
+func on_hazard_contact(hazard: Node2D, at_x: float, amount: int) -> void:
+	if not enabled or not is_instance_valid(hazard) or not hazard.is_inside_tree():
+		return
+	var effects := _effects_for(hazard)
+	if effects == null:
+		return
+	var pos := spark_point(hazard, at_x)
+	ImpactFX.sparks(effects, pos, amount)
+	ImpactFX.glint(effects, pos, float(TUNING["spark_flash_size"]), float(TUNING["spark_flash_seconds"]))
+	var visual := hazard.get_node_or_null("Visual") as CanvasItem
+	if visual:
+		var bright: float = TUNING["hazard_flash"]
+		visual.modulate = Color(bright, bright, bright, 1.0)
+		visual.create_tween().tween_property(visual, "modulate", Color.WHITE, float(TUNING["hazard_flash_seconds"]))
+
+## The spike-tip point above world x `at_x`: the hazard rect's top edge,
+## x clamped inside its ends. Falls back to the hazard's origin for a
+## hazard without a rectangle shape.
+func spark_point(hazard: Node2D, at_x: float) -> Vector2:
+	var rect: Rect2 = hazard.get_nav_rect() if hazard.has_method("get_nav_rect") else Rect2()
+	if not rect.has_area():
+		return hazard.global_position
+	var inset: float = TUNING["spark_edge_inset"]
+	return Vector2(clampf(at_x, rect.position.x + inset, rect.end.x - inset), rect.position.y)
+
+## The hazard whose rect (grown a few px, so a contact on its surface
+## counts) holds `pos`, or null.
+func _hazard_at(pos: Vector2) -> Node2D:
+	for h in get_tree().get_nodes_in_group("hazards"):
+		if h is Node2D and h.has_method("get_nav_rect"):
+			var rect: Rect2 = h.get_nav_rect()
+			if rect.has_area() and rect.grow(6.0).has_point(pos):
+				return h
+	return null
 
 ## Seconds until a weapon's next glint (randomised so weapons don't sync).
 func next_glint_delay() -> float:

@@ -22,6 +22,11 @@ const DUST_COLOR := Color(1.0, 0.98, 0.93, 0.85)
 static var _white_material: ShaderMaterial = null
 static var _drop_texture: Texture2D = null
 static var _shrink: Curve = null
+static var _spark_texture: Texture2D = null
+
+## Hazard sparks cool from this to the team yellow (TeamPalette #FFB600).
+const SPARK_HOT := Color(1.0, 0.98, 0.82, 1.0)
+const SPARK_COOL := Color(1.0, 0.714, 0.0)
 
 ## A white silhouette of the victim's body at the death spot: holds through
 ## the kill's hit-stop (tweens run on scaled time), then swells and fades.
@@ -218,6 +223,56 @@ static func glint(effects: Node, pos: Vector2, size: float, seconds: float) -> N
 	t.chain().tween_property(star, "scale", Vector2.ONE * 0.05, seconds * 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.chain().tween_callback(star.queue_free)
 	return star
+
+## Hazard sparks: hot streaks fanning up out of `pos` (the spike tips),
+## stretched along their flight (align_y), falling under gravity, cooling
+## from white-yellow through the team yellow to nothing.
+static func sparks(effects: Node, pos: Vector2, amount: int) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.name = "Sparks"
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = maxi(amount, 1)
+	p.lifetime = 0.32
+	p.texture = _spark_tex()
+	p.particle_flag_align_y = true
+	p.direction = Vector2.UP
+	# Wide and fast, so they clear the victim's silhouette (which is flashing
+	# white from the same hit) within a few frames.
+	p.spread = 70.0
+	p.initial_velocity_min = 240.0
+	p.initial_velocity_max = 480.0
+	p.gravity = Vector2(0.0, 900.0)
+	p.scale_amount_min = 1.1
+	p.scale_amount_max = 1.8
+	p.scale_amount_curve = _shrink_curve()
+	p.color = Color.WHITE
+	var ramp := Gradient.new()
+	ramp.set_color(0, SPARK_HOT)
+	ramp.set_color(1, Color(SPARK_COOL, 0.0))
+	ramp.add_point(0.45, SPARK_COOL)
+	p.color_ramp = ramp
+	p.z_index = 12   # over the weapon and the glint layer
+	_emit(effects, p, pos)
+	return p
+
+## A thin streak with soft ends, white (tinted by the ramp), long axis on +y
+## so particle_flag_align_y lays it along the flight.
+static func _spark_tex() -> Texture2D:
+	if _spark_texture == null:
+		var w := 4
+		var h := 14
+		var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1.0, 1.0, 1.0, 0.0))
+		for y in h:
+			var along := 1.0 - absf((y + 0.5) / h * 2.0 - 1.0)   # 0 at the ends, 1 mid
+			for x in w:
+				var across := 1.0 - absf((x + 0.5) / w * 2.0 - 1.0)
+				var a := clampf(along * 1.6, 0.0, 1.0) * clampf(across * 1.8, 0.0, 1.0)
+				if a > 0.0:
+					img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+		_spark_texture = ImageTexture.create_from_image(img)
+	return _spark_texture
 
 static func _shrink_curve() -> Curve:
 	if _shrink == null:
