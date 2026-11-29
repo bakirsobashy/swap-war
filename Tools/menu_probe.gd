@@ -267,8 +267,13 @@ func _post_round_checks() -> void:
 	post.show_post_round(b, {a: 2, b: 9, c: 5}, "Score Target")
 	var board = post.get_node("%Scoreboard")
 	var rows := board.get_children().filter(func(n): return n is HBoxContainer)
-	var names := rows.map(func(r): return r.get_child(1).text)
+	# The name is the row's first RowLabel (found by style, not position: the
+	# rank/star, the hat icon and the kills sit around it).
+	var names := rows.map(func(r): return r.get_children().filter(
+			func(n): return n is Label and n.theme_type_variation == &"RowLabel")[0].text)
 	_check(names == ["Bravo", "Charlie", "Alpha"], "rows sorted by kills (got %s)" % [names])
+	_check(rows.all(func(r): return r.get_node_or_null("Hat") is TextureRect),
+			"every row carries the fighter's hat slot")
 	_check(rows.size() == 3 and rows[0].get_child(0) is TextureRect
 			and rows[1].get_child(0) is Label,
 			"winner row starred, others ranked")

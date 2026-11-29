@@ -430,7 +430,7 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
    - Enable damage on dropped/thrown weapons when impact velocity is high enough.
    - Add `thrown_by` field so thrower is not self-damaged.
    - Cap damage to avoid one-shot throws.
-2. **New weapons:**
+2. **New weapons:** *(2026-11-29: a 14-sprite weapon pack arrived; the implementation plan is in `new-weapons.md`.)*
    - **Hammer:** slow, high damage, high knockback, low durability.
    - **Dagger:** fast, low damage, high durability, quick attacks.
    - **Bomb / Grenade:** thrown AOE, explodes after short timer or on impact.
@@ -581,7 +581,7 @@ Items marked **(scope)** would change a **Vision Lock** decision (single-player 
    - Show it everywhere colour carries team identity: on the fighter (`VisualBody`), in the swap preview (`ActorMarker`), on the scoreboard dot (`TeamDot`), in the post-round rows, and on the swap ring and glint (`PaintRing`, `SwapVignette`).
    - **Decide:** always on, or a Settings toggle.
    - Add a probe check that every team has a distinct symbol and that each surface draws it.
-2. **Fighter identity that survives a swap.** Every fighter has the same round body, and the one thing that tells them apart, colour, changes every swap. You can't follow "the one who just betrayed me" through a swap.
+2. **Fighter identity that survives a swap.** **Done 2026-11-29 (hats): see `fighter-hats.md`.** Every fighter has the same round body, and the one thing that tells them apart, colour, changes every swap. You can't follow "the one who just betrayed me" through a swap.
    - Give each fighter something that persists: a hat or face variant, or a small in-world name tag. `ArenaManager` already names AIs, but names only show on the scoreboard.
    - Assign it at spawn, keep it through respawns and swaps, and match the scoreboard to it.
 3. **Scoring that rewards the swap.** Points are plain individual kills (`ScoreManager`), so the swap changes who you *can* hit but not why you'd want to. `TeamManager.teams_swapped(old, new)` now exists to hang these on:

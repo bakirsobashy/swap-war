@@ -5,6 +5,7 @@ enum MatchState { IDLE, PREPARE, PLAYING, POST_ROUND }
 const ActorScene := preload("res://Scenes/actor.tscn")
 const PauseMenuScene := preload("res://Scenes/UI/PauseMenu.tscn")
 const PostRoundMenuScene := preload("res://Scenes/UI/PostRoundMenu.tscn")
+const Hats := preload("res://Scripts/Components/Hats.gd")
 
 @export var prepare_countdown: float = 3.0
 ## How long the "GO!" banner stays up after the countdown.
@@ -18,6 +19,9 @@ var _state: MatchState = MatchState.IDLE
 var _match_timer: float = 0.0
 var _countdown_timer: float = 0.0
 var _spawned_actors: Array[Node] = []
+## Fighter name -> hat id (Hats.gd), kept for the whole session so a fighter
+## wears the same hat through every Play Again.
+var _hats_by_name: Dictionary = {}
 var _pause_menu: CanvasLayer = null
 var _post_round_menu: CanvasLayer = null
 var _win_reason: String = ""
@@ -150,6 +154,10 @@ func _spawn_actors() -> void:
 			ai.name = AI_NAMES[i % AI_NAMES.size()]
 			_spawned_actors.append(ai)
 
+	# Before registering: the HUD builds each scoreboard row (with its hat
+	# icon) the moment an actor registers.
+	_assign_hats()
+
 	# Register all spawned actors with TeamManager
 	for actor in _spawned_actors:
 		if TeamManager:
@@ -157,6 +165,39 @@ func _spawn_actors() -> void:
 
 	if TeamManager:
 		TeamManager.randomize_teams()
+
+## One hat per fighter (roadmap 6.1.2: the identity that survives swaps).
+## A fighter keeps the hat it had earlier this session; newcomers are dealt
+## the hats nobody in this match wears yet, so hats stay distinct while
+## there are enough to go round.
+func _assign_hats() -> void:
+	var taken: Array[int] = []
+	var newcomers: Array[Node] = []
+	for actor in _spawned_actors:
+		var key := String(actor.name)
+		if _hats_by_name.has(key) and not taken.has(int(_hats_by_name[key])):
+			taken.append(int(_hats_by_name[key]))
+		else:
+			newcomers.append(actor)
+	var free: Array[int] = []
+	for id in Hats.count():
+		if not taken.has(id):
+			free.append(id)
+	free.shuffle()
+	for actor in newcomers:
+		var id: int = free.pop_back() if not free.is_empty() else Hats.deal(1)[0]
+		_hats_by_name[String(actor.name)] = id
+	for actor in _spawned_actors:
+		var body := actor.get_node_or_null("VisualBody")
+		if body and body.has_method("set_hat"):
+			body.set_hat(int(_hats_by_name[String(actor.name)]))
+
+## For probes / UI: the hat a fighter wears (-1 = none).
+func get_hat_id(actor: Node) -> int:
+	if not is_instance_valid(actor):
+		return -1
+	var body := actor.get_node_or_null("VisualBody")
+	return body.get_hat_id() if body and body.has_method("get_hat_id") else -1
 
 func _spawn_actor(is_player_actor: bool, spawn_points: Array[Marker2D], used_indices: Array[int]) -> Node:
 	if spawn_points.is_empty():

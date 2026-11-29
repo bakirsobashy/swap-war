@@ -138,6 +138,10 @@ const TUNING: Dictionary = {
 	# Shards inherit this share of the weapon's own velocity.
 	"break_inherit": 0.4,
 	"shake_player_break": 0.2,
+	# Hats (Phase 6.1.2): a kill knocks the victim's hat off — it tumbles
+	# away along the blow (this many px/s of push on top of Shatter's pop).
+	"hat_fly_seconds": 0.9,
+	"hat_fly_push": 140.0,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -238,6 +242,7 @@ func on_kill(victim: Node2D, killer, dir: Vector2, color: Color, off_map: bool) 
 	if effects:
 		ImpactFX.death_pop(effects, victim)
 		ImpactFX.kill_burst(effects, victim.global_position, spray, color)
+		_hat_fly_off(effects, victim, spray)
 	var stains := scene.get_node_or_null("Stains")
 	if stains and stains.has_method("add_stain"):
 		stains.add_stain(victim.global_position + spray * float(TUNING["stain_offset"]), color, spray)
@@ -483,6 +488,18 @@ func _effects_for(node: Node) -> Node:
 
 func _feet(actor: Node2D) -> Vector2:
 	return actor.global_position + Vector2(0.0, float(TUNING["feet_offset"]))
+
+## A kill knocks the victim's hat off: a copy tumbles away along the blow
+## (Shatter with one piece) while the fighter itself is hidden; the real hat
+## comes back with the respawn.
+func _hat_fly_off(effects: Node, victim: Node2D, spray: Vector2) -> void:
+	var body := victim.get_node_or_null("VisualBody")
+	if body == null or not body.has_method("get_hat_sprite"):
+		return
+	var hat: Sprite2D = body.get_hat_sprite()
+	if hat == null or not hat.is_visible_in_tree():
+		return
+	Shatter.spawn(effects, hat, 1, float(TUNING["hat_fly_seconds"]), spray * float(TUNING["hat_fly_push"]))
 
 ## Freeze the game for `ms` real milliseconds. Overlapping freezes extend to
 ## the latest end, never add up.

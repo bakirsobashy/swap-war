@@ -30,7 +30,7 @@ static func spawn(effects: Node, sprite: Sprite2D, pieces: int, seconds: float, 
 	fx.life = seconds
 	fx.z_index = 10   # where the weapon drew
 	effects.add_child(fx)
-	fx._cut(sprite, maxi(pieces, 2), push)
+	fx._cut(sprite, maxi(pieces, 1), push)   # 1 = the whole sprite tumbles (a hat flying off)
 	return fx
 
 func get_shards() -> Array:

@@ -22,6 +22,8 @@ const BANNER_LONG_FONT_SIZE := 72
 ## Scoreboard row pop when its actor scores.
 const ROW_BUMP_SCALE := 1.15
 const ROW_BUMP_SECONDS := 0.3
+## Scoreboard hat icon (fighter identity, beside the team dot).
+const HAT_ICON_SIZE := 26.0
 
 @onready var _score_board: VBoxContainer = %ScoreBoard
 @onready var _team_timer: TeamTimer = %TeamTimer
@@ -97,6 +99,16 @@ func _on_actor_registered(actor: Node) -> void:
 	var dot: Control = TeamDotScript.new()
 	row.add_child(dot)
 
+	# The fighter's hat (identity that survives swaps): the dot says the team
+	# right now, the hat says who it is. Empty but sized when there's none.
+	var hat := TextureRect.new()
+	hat.custom_minimum_size = Vector2(HAT_ICON_SIZE, HAT_ICON_SIZE)
+	hat.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hat.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hat)
+
 	var name_label := Label.new()
 	# Actor node names are the display names (ArenaManager: "YOU" + AI names),
 	# so the scoreboard and the post-round screen always agree.
@@ -126,7 +138,7 @@ func _on_actor_registered(actor: Node) -> void:
 	star.modulate.a = 0.0
 	row.add_child(star)
 
-	_rows[actor] = {"row": row, "dot": dot, "name": name_label, "score": score_label, "star": star}
+	_rows[actor] = {"row": row, "dot": dot, "hat": hat, "name": name_label, "score": score_label, "star": star}
 	_score_board.add_child(row)
 	_apply_row_font(_rows[actor])
 	_update_row(actor)
@@ -161,6 +173,7 @@ func _update_row(actor: Node) -> void:
 	entry["dot"].color = _team_color(team_id)
 	entry["score"].text = str(score)
 	entry["last"] = score
+	entry["hat"].texture = _hat_texture(actor)
 
 ## Kill confirmation on the scoreboard (hit-and-kill-feel phase 3): the
 ## scorer's row pops to ROW_BUMP_SCALE and settles. Pivot on the row's left
@@ -289,3 +302,9 @@ func _goal_text() -> String:
 
 func _team_color(team_id: int) -> Color:
 	return TeamPalette.color(team_id)
+
+func _hat_texture(actor: Node) -> Texture2D:
+	if not is_instance_valid(actor):
+		return null
+	var body := actor.get_node_or_null("VisualBody")
+	return body.get_hat_texture() if body and body.has_method("get_hat_texture") else null
