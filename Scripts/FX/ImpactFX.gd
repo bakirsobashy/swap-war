@@ -106,6 +106,22 @@ static func _star_points(spikes: int, outer: float, inner: float) -> PackedVecto
 		pts.append(Vector2(cos(a), sin(a)) * r)
 	return pts
 
+## Team swap: the OLD colour's paint flies off the body in every direction.
+static func swap_shed(effects: Node, pos: Vector2, color: Color, amount: int) -> CPUParticles2D:
+	var p := _droplets(color)
+	p.amount = maxi(amount, 1)
+	p.lifetime = 0.45
+	p.direction = Vector2.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 120.0
+	p.initial_velocity_max = 240.0
+	p.scale_amount_min = 0.25
+	p.scale_amount_max = 0.6
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 14.0
+	_emit(effects, p, pos)
+	return p
+
 ## Off-map death: a fountain of droplets at the edge of the view.
 static func edge_splash(effects: Node, pos: Vector2, color: Color) -> void:
 	var p := _droplets(color)

@@ -8,6 +8,9 @@ signal actor_unregistered(actor: Node)
 signal next_teams_rolled(next_teams: Dictionary)
 ## The pending preview is gone (swap applied, timer stopped or restarted).
 signal next_teams_cleared()
+## A timed swap just applied (NOT the match-start roll): actor -> team id
+## before and after. HitFeel plays the swap moment from it.
+signal teams_swapped(old_teams: Dictionary, new_teams: Dictionary)
 
 ## How long before a swap the next teams are rolled and previewed.
 const PREVIEW_LEAD := 2.0
@@ -149,7 +152,9 @@ func _on_swap_timeout() -> void:
 	# e.g. a swap interval shorter than PREVIEW_LEAD).
 	var rolled: Dictionary = _next_teams.duplicate() if not _next_teams.is_empty() else _roll_teams()
 	_clear_preview()
+	var old_teams := _teams.duplicate()
 	_apply_teams(rolled)
+	teams_swapped.emit(old_teams, _teams.duplicate())
 
 func _on_actor_tree_exited(actor: Node) -> void:
 	unregister_actor(actor)

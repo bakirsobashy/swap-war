@@ -8,8 +8,10 @@ extends Node
 ## global Engine.time_scale freeze), the arena camera's shake, the death pop
 ## + droplet burst (ImpactFX), the persistent kill stain (the arena's Stains
 ## layer) and the hit sound (phase 3: crit / AI-vs-AI aware, voice-capped in
-## AudioManager). ScoreManager.point_scored pops the killer's "+1" chip. The
-## camera shake obeys the Settings "Screen Shake" toggle (ArenaCamera).
+## AudioManager). ScoreManager.point_scored pops the killer's "+1" chip, and
+## TeamManager.teams_swapped plays the swap moment (paint rings, the old
+## colour shed, the player's screen-edge glow). The camera shake obeys the
+## Settings "Screen Shake" toggle (ArenaCamera).
 ## TUNING is the single table of feel numbers.
 ##
 ## Hit-stop and shake are for the PLAYER's fights only: 3-7 AIs hit each
@@ -18,6 +20,8 @@ extends Node
 
 const ImpactFX := preload("res://Scripts/FX/ImpactFX.gd")
 const KillChip := preload("res://Scripts/FX/KillChip.gd")
+const PaintRing := preload("res://Scripts/FX/PaintRing.gd")
+const SwapVignette := preload("res://Scripts/FX/SwapVignette.gd")
 
 const TUNING: Dictionary = {
 	# Hit-stop: REAL milliseconds spent at hitstop_scale.
@@ -51,6 +55,22 @@ const TUNING: Dictionary = {
 	# The contact point sits this far back from the victim's centre, toward
 	# where the blow came from.
 	"contact_inset": 18.0,
+	# Team swap (TeamManager.teams_swapped) — every fighter whose colour
+	# changed: a ring in the new colour, the old colour shed as droplets and a
+	# squash pop. The player always gets the big ring (even keeping their
+	# colour), the screen-edge glow in their new colour and a camera kick.
+	"swap_ring_from": 22.0,
+	"swap_ring_to": 78.0,
+	"swap_ring_width": 6.0,
+	"swap_ring_seconds": 0.4,
+	"swap_player_ring_to": 130.0,
+	"swap_player_ring_width": 9.0,
+	"swap_player_ring_seconds": 0.55,
+	"swap_shed_drops": 12,
+	"swap_squash": 0.8,
+	"swap_vignette_hold": 0.12,
+	"swap_vignette_fade": 0.5,
+	"shake_swap": 0.3,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -71,6 +91,8 @@ func _ready() -> void:
 	get_tree().scene_changed.connect(end_hitstop)
 	if ScoreManager:
 		ScoreManager.point_scored.connect(on_point_scored)
+	if TeamManager:
+		TeamManager.teams_swapped.connect(on_team_swap)
 
 func _process(_delta: float) -> void:
 	if _hitstop_until_msec == 0:
@@ -170,6 +192,48 @@ func on_point_scored(actor: Node, amount: int) -> void:
 	var team = killer.get_node_or_null("Components/TeamMember")
 	var color: Color = TeamPalette.color(team.team_id) if team else Color.WHITE
 	KillChip.spawn(effects, killer, color, _is_player(killer), amount)
+
+## The swap moment (team-swap VFX). Fires on timed swaps only, never on the
+## match-start roll. Dead (hidden) fighters are skipped; their new colour
+## shows when they respawn.
+func on_team_swap(old_teams: Dictionary, new_teams: Dictionary) -> void:
+	if not enabled:
+		return
+	for actor in new_teams:
+		if not is_instance_valid(actor):
+			continue
+		var fighter := actor as Node2D
+		if fighter == null or not fighter.is_inside_tree() or not fighter.visible:
+			continue
+		var to: int = new_teams[actor]
+		var from: int = old_teams.get(actor, -1)
+		var is_player := _is_player(fighter)
+		if from == to and not is_player:
+			continue
+		_swap_visuals(fighter, from, to, is_player)
+
+func _swap_visuals(fighter: Node2D, from: int, to: int, is_player: bool) -> void:
+	var scene := fighter.get_tree().current_scene
+	if scene == null:
+		return
+	var effects := scene.get_node_or_null("Effects")
+	if effects == null:
+		return
+	var new_color := TeamPalette.color(to)
+	var changed := from != to
+	PaintRing.spawn(effects, fighter, new_color, float(TUNING["swap_ring_from"]),
+			float(TUNING["swap_player_ring_to"] if is_player else TUNING["swap_ring_to"]),
+			float(TUNING["swap_player_ring_width"] if is_player else TUNING["swap_ring_width"]),
+			float(TUNING["swap_player_ring_seconds"] if is_player else TUNING["swap_ring_seconds"]))
+	if changed:
+		if from >= 0:
+			ImpactFX.swap_shed(effects, fighter.global_position, TeamPalette.color(from), int(TUNING["swap_shed_drops"]))
+		var body := fighter.get_node_or_null("VisualBody")
+		if body and body.has_method("punch"):
+			body.punch(Vector2.ZERO, TUNING["swap_squash"])
+	if is_player:
+		SwapVignette.spawn(effects, new_color, float(TUNING["swap_vignette_hold"]), float(TUNING["swap_vignette_fade"]))
+		shake(TUNING["shake_swap"])
 
 ## Freeze the game for `ms` real milliseconds. Overlapping freezes extend to
 ## the latest end, never add up.
