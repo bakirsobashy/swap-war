@@ -75,11 +75,15 @@ func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_fails += 1
 
-## One extra process frame after the timer: a frame that stalls past the
-## deadline (first load of a resource) fires the timer before HitFeel's
-## per-frame real-clock restore has run in that frame.
+## Wait on the REAL clock (Time.get_ticks_msec), the one HitFeel's restore
+## uses. A SceneTreeTimer, even with ignore_time_scale, counts frame deltas,
+## and headless frame deltas don't track the wall clock while time is
+## scaled: a "0.25 s" wait once returned 3 ms after the hit, mid-freeze.
+## One extra frame after the deadline so HitFeel's per-frame check has run.
 func _real(seconds: float) -> void:
-	await create_timer(seconds, true, false, true).timeout
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		await process_frame
 	await process_frame
 
 ## AI off (never a second brain in a probe); team AFTER add_child (the

@@ -45,6 +45,8 @@ func attack() -> void:
 
 	if AudioManager:
 		AudioManager.play_melee_attack()
+	if HitFeel:
+		HitFeel.on_swing(self, _holder)
 
 	# body_entered only fires on overlap BEGIN, so an enemy already touching
 	# the blade would never be hit. Strike what the hitbox overlaps now;

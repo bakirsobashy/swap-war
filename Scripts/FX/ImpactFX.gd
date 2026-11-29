@@ -16,8 +16,12 @@ const STAR_POINTS := 7
 const STAR_INNER_RATIO := 0.45
 const STAR_OUTLINE_WIDTH := 4.0
 
+## Landing dust: the paper colour of the UI kit, slightly see-through.
+const DUST_COLOR := Color(1.0, 0.98, 0.93, 0.85)
+
 static var _white_material: ShaderMaterial = null
 static var _drop_texture: Texture2D = null
+static var _shrink: Curve = null
 
 ## A white silhouette of the victim's body at the death spot: holds through
 ## the kill's hit-stop (tweens run on scaled time), then swells and fades.
@@ -121,6 +125,49 @@ static func swap_shed(effects: Node, pos: Vector2, color: Color, amount: int) ->
 	p.emission_sphere_radius = 14.0
 	_emit(effects, p, pos)
 	return p
+
+## Landing dust / jump puff: paper-white puffs skidding out along the floor
+## to both sides from `pos` (the feet), slowing fast and shrinking away.
+## strength 0..1 scales speed and size; `per_side` puffs each way.
+static func dust(effects: Node, pos: Vector2, strength: float, per_side: int) -> Array:
+	var out: Array = []
+	var s := clampf(strength, 0.0, 1.0)
+	for side: float in [-1.0, 1.0]:
+		var p := CPUParticles2D.new()
+		p.name = "Dust"
+		p.one_shot = true
+		p.explosiveness = 0.9
+		p.amount = maxi(per_side, 1)
+		p.lifetime = 0.3 + 0.15 * s
+		p.texture = _drop()
+		p.direction = Vector2(side, -0.35)
+		p.spread = 14.0
+		p.initial_velocity_min = 50.0 + 90.0 * s
+		p.initial_velocity_max = 100.0 + 160.0 * s
+		p.damping_min = 260.0
+		p.damping_max = 360.0
+		p.gravity = Vector2(0.0, -30.0)   # puffs drift up a touch
+		p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		p.emission_rect_extents = Vector2(8.0, 2.0)
+		p.scale_amount_min = 0.5 + 0.4 * s
+		p.scale_amount_max = 0.9 + 0.7 * s
+		p.scale_amount_curve = _shrink_curve()
+		p.color = DUST_COLOR
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+		ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+		p.color_ramp = ramp
+		p.z_index = 4   # in front of the body's feet, under the death pop (5)
+		_emit(effects, p, pos)
+		out.append(p)
+	return out
+
+static func _shrink_curve() -> Curve:
+	if _shrink == null:
+		_shrink = Curve.new()
+		_shrink.add_point(Vector2(0.0, 1.0))
+		_shrink.add_point(Vector2(1.0, 0.25))
+	return _shrink
 
 ## Off-map death: a fountain of droplets at the edge of the view.
 static func edge_splash(effects: Node, pos: Vector2, color: Color) -> void:

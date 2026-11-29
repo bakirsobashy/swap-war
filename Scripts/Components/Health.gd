@@ -165,6 +165,10 @@ func _respawn() -> void:
 	# respawned at ~900 px/s downward) — start the new life at rest.
 	_actor.linear_velocity = Vector2.ZERO
 	_actor.angular_velocity = 0.0
+	# ...and forget the fall that killed it: the respawn drop would otherwise
+	# land with the old fall speed (a hard-landing dust burst at the spawn).
+	if "_air_fall_speed" in _actor:
+		_actor._air_fall_speed = 0.0
 	current_health = max_health
 	_is_dead = false
 	_last_hit_dir = Vector2.ZERO

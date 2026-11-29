@@ -218,7 +218,8 @@ New `Tools/hit_feel_probe.gd`, added to `run_probes.ps1` and to the CLAUDE.md pr
 - **Impact star:** `ImpactFX.impact_star`. A 7-point white star with an ink outline, built from Polygon2D + Line2D (no script). It sits `contact_inset` (18 px) back from the victim's centre, toward the attacker, at z 11, over the blade. It pops in with TRANS_BACK, holds, and frees itself. It lives 0.06 s with radius 22, or 0.1 s with radius 34 on a crit.
 - **Crit number:** `FloatingNumber.start(..., is_critical)` reads "N!", pops in from 2.2× and rests at 1.35×.
 - Every number lives in `HitFeel.TUNING` (`punch_strength`, `hit_drops`, `star_radius`, …). The shape constants live in `Actor_Body.gd` / `ImpactFX.gd`.
-- `hit_feel_probe` section F covers it. The probe's real-clock waits now add one process frame, so a frame that stalls past the deadline can't check before HitFeel's restore has run.
+- `hit_feel_probe` section F covers it.
+  - **Probe waits use the wall clock.** `_real()` waits on `Time.get_ticks_msec`, the same clock HitFeel's restore uses, plus one frame. A SceneTreeTimer, even with `ignore_time_scale`, counts frame deltas, and headless frame deltas don't track the wall clock while time is scaled. In one run a "0.25 s" wait returned 3 ms after the hit, mid-freeze. That was the intermittent "time restored" failure.
 
 ## Phase 3 as built (2026-11-29)
 

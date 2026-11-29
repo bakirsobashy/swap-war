@@ -22,6 +22,7 @@ const ImpactFX := preload("res://Scripts/FX/ImpactFX.gd")
 const KillChip := preload("res://Scripts/FX/KillChip.gd")
 const PaintRing := preload("res://Scripts/FX/PaintRing.gd")
 const SwapVignette := preload("res://Scripts/FX/SwapVignette.gd")
+const SwingTrail := preload("res://Scripts/FX/SwingTrail.gd")
 
 const TUNING: Dictionary = {
 	# Hit-stop: REAL milliseconds spent at hitstop_scale.
@@ -71,6 +72,23 @@ const TUNING: Dictionary = {
 	"swap_vignette_hold": 0.12,
 	"swap_vignette_fade": 0.5,
 	"shake_swap": 0.3,
+	# Movement (Actor-Movement → on_land / on_jump). Fall speeds in px/s,
+	# tracked over the whole airtime. Below dust_min_fall_speed (stepping off
+	# a stair, a slope hop) nothing plays; strength ramps to 1 at
+	# dust_hard_fall_speed, where the body also squashes on impact.
+	"dust_min_fall_speed": 320.0,
+	"dust_hard_fall_speed": 750.0,   # ~290 px of free fall; a full jump lands at ~430
+	"dust_per_side": 3,
+	"dust_hard_per_side": 7,
+	"land_squash": 0.7,
+	"jump_puff_strength": 0.2,
+	"jump_puff_per_side": 2,
+	# Feet: this far below the actor's centre (capsule half-height 31).
+	"feet_offset": 30.0,
+	# Melee swing trail (MeleeWeapon.attack → on_swing): seconds a swept
+	# sample stays on the ribbon — about a whole swing (0.16–0.2 s), so the
+	# sword's out-and-back slash shows end to end.
+	"trail_seconds": 0.16,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -234,6 +252,55 @@ func _swap_visuals(fighter: Node2D, from: int, to: int, is_player: bool) -> void
 	if is_player:
 		SwapVignette.spawn(effects, new_color, float(TUNING["swap_vignette_hold"]), float(TUNING["swap_vignette_fade"]))
 		shake(TUNING["shake_swap"])
+
+## Landing dust: `fall_speed` is the fastest the actor fell this airtime.
+## Soft step-downs play nothing; a hard landing squashes the body too.
+func on_land(actor: Node2D, fall_speed: float) -> void:
+	var min_speed: float = TUNING["dust_min_fall_speed"]
+	if not enabled or fall_speed < min_speed:
+		return
+	var effects := _effects_for(actor)
+	if effects == null:
+		return
+	var hard: float = TUNING["dust_hard_fall_speed"]
+	var s := clampf((fall_speed - min_speed) / maxf(hard - min_speed, 1.0), 0.0, 1.0)
+	var per_side := int(lerpf(float(TUNING["dust_per_side"]), float(TUNING["dust_hard_per_side"]), s))
+	ImpactFX.dust(effects, _feet(actor), s, per_side)
+	if s >= 1.0:
+		var body := actor.get_node_or_null("VisualBody")
+		if body and body.has_method("punch"):
+			# Kick down by about what the squash lifts off the floor, so the
+			# feet stay planted.
+			body.punch(Vector2.DOWN, TUNING["land_squash"])
+
+## A small puff at the feet on take-off.
+func on_jump(actor: Node2D) -> void:
+	if not enabled:
+		return
+	var effects := _effects_for(actor)
+	if effects:
+		ImpactFX.dust(effects, _feet(actor), TUNING["jump_puff_strength"], int(TUNING["jump_puff_per_side"]))
+
+## A melee swing started: a ribbon swept by the blade, edged in the
+## swinger's team colour (who is swinging at you matters in this game).
+func on_swing(weapon: Node2D, holder: Node) -> void:
+	if not enabled or weapon == null or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var team = holder.get_node_or_null("Components/TeamMember") if is_instance_valid(holder) else null
+	var edge: Color = TeamPalette.color(team.team_id) if team else Color.WHITE
+	SwingTrail.start(effects, weapon, edge, float(TUNING["trail_seconds"]))
+
+func _effects_for(node: Node) -> Node:
+	if node == null or not node.is_inside_tree():
+		return null
+	var scene := node.get_tree().current_scene
+	return scene.get_node_or_null("Effects") if scene else null
+
+func _feet(actor: Node2D) -> Vector2:
+	return actor.global_position + Vector2(0.0, float(TUNING["feet_offset"]))
 
 ## Freeze the game for `ms` real milliseconds. Overlapping freezes extend to
 ## the latest end, never add up.

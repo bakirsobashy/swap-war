@@ -1,10 +1,20 @@
 class_name Projectile
 extends Area2D
 
+## Tracer: a tapered streak trailing the shot in the shooter's team colour
+## over an ink line, growing to TRACER_LENGTH as it leaves the muzzle — who
+## is shooting at you reads from the colour.
+const TRACER_LENGTH := 70.0
+const TRACER_WIDTH := 5.0
+const TRACER_INK_EXTRA := 3.0
+
 var _data: WeaponData = null
 var _source: Node = null
 var _velocity: Vector2 = Vector2.ZERO
 var _life_timer: float = 0.0
+var _travelled: float = 0.0
+var _tracer: Line2D = null
+var _tracer_ink: Line2D = null
 
 @onready var _sprite: Sprite2D = $Sprite2D
 
@@ -16,6 +26,66 @@ func start(pos: Vector2, dir: Vector2, data: WeaponData, source: Node) -> void:
 	_velocity = dir.normalized() * data.projectile_speed
 	_life_timer = data.projectile_lifetime
 	rotation = dir.angle()
+	_travelled = 0.0
+	_make_tracer(_shooter_color())
+	_update_tracer()
+
+
+func get_tracer() -> Line2D:
+	return _tracer
+
+
+func _shooter_color() -> Color:
+	if is_instance_valid(_source):
+		var team := _source.get_node_or_null("Components/TeamMember") as TeamMember
+		if team:
+			return TeamPalette.color(team.team_id)
+	return Color.WHITE
+
+
+## Two Line2Ds in the projectile's own frame (it flies along +x): ink under
+## colour, both fading in from the tail and tapering toward it.
+func _make_tracer(color: Color) -> void:
+	if _tracer:
+		_tracer.default_color = color
+		_tracer.gradient = _fade(color)
+		return
+	_tracer_ink = _streak(TRACER_WIDTH + TRACER_INK_EXTRA, TeamPalette.INK)
+	_tracer = _streak(TRACER_WIDTH, color)
+	_tracer.name = "Tracer"
+
+
+func _streak(width: float, color: Color) -> Line2D:
+	var line := Line2D.new()
+	line.width = width
+	line.default_color = color
+	line.gradient = _fade(color)
+	var taper := Curve.new()
+	taper.add_point(Vector2(0.0, 0.15))
+	taper.add_point(Vector2(1.0, 1.0))
+	line.width_curve = taper
+	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	line.end_cap_mode = Line2D.LINE_CAP_ROUND
+	line.z_index = 19   # under the shot sprite (20)
+	line.points = PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+	add_child(line)
+	return line
+
+
+static func _fade(color: Color) -> Gradient:
+	var g := Gradient.new()
+	var clear := color
+	clear.a = 0.0
+	g.set_color(0, clear)
+	g.set_color(1, color)
+	return g
+
+
+func _update_tracer() -> void:
+	var length := minf(_travelled, TRACER_LENGTH)
+	for line in [_tracer_ink, _tracer]:
+		if line:
+			line.points = PackedVector2Array([Vector2(-length, 0.0), Vector2.ZERO])
 
 
 func _ready() -> void:
@@ -25,6 +95,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	position += _velocity * delta
+	_travelled += _velocity.length() * delta
+	_update_tracer()
 	_life_timer -= delta
 	if _life_timer <= 0.0:
 		queue_free()
