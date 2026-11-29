@@ -1,6 +1,6 @@
 # Plan: hit & kill feel (impact juice + persistent kill stains)
 
-**Status:** phase 1 implemented (needs the probe suite run on a Godot machine, and the Splat Pack pushed); phases 2–3 planned. **Date:** 2026-10-30.
+**Status:** phases 1–2 implemented (phase 2 on 2026-11-29); phase 3 planned. **Date:** 2026-10-30.
 
 **Decisions (2026-10-30):** stains use the **victim's** colour; off-map deaths get an **edge splash, no stain**; hit-stop is **player-involved only**; the screen-shake toggle ships with the phase 3 settings work (phase 1 shake is gated to the player's fights and kept modest). Splat Pack lives at `Assets/vfx/PNG/`.
 
@@ -199,7 +199,7 @@ New `Tools/hit_feel_probe.gd`, added to `run_probes.ps1` and to the CLAUDE.md pr
 2. **Off-map deaths:** edge splash, no stain.
 3. **Hit-stop scope:** player-involved only.
 4. **Screen-shake toggle:** phase 3, with the other settings work.
-5. **Splat Pack:** added locally at `Assets/vfx/PNG/`, not pushed yet. Still to check once it's in the repo: white vs pre-coloured PNGs, and which files are splats vs drops (StainLayer loads every PNG in the folder for now; curate after).
+5. **Splat Pack:** in the repo at `Assets/vfx/PNG/` (splats only, no drop sprites, so the droplets use a procedural disc). StainLayer loads every PNG in the folder; curate later if needed.
 
 ## Phase 1 as built
 
@@ -208,3 +208,14 @@ New `Tools/hit_feel_probe.gd`, added to `run_probes.ps1` and to the CLAUDE.md pr
 - `ArenaCamera.gd` on ArenaBase's `Camera2D`; `StainLayer.gd` as ArenaBase's `Stains` node (z -1); ArenaFlat's `Background` moved to z -2.
 - `ImpactFX.gd`: white death pop (inline flat-white shader), kill burst along the blow, edge splash. Health's old upward death particles are gone; the per-hit yellow particles stay until phase 2.
 - `Tools/hit_feel_probe.gd`, added to `run_probes.ps1`.
+
+## Phase 2 as built (2026-11-29)
+
+- **Every landed hit, AI-vs-AI included,** gets the victim reaction. It runs from `HitFeel.on_hit` (`_hit_visuals`), before the player-only hit-stop/shake gate. Health no longer owns any hit visuals: its modulate flash, `HIT_FLASH` and the yellow upward particles are gone. `on_hit` gained a trailing `color` (the victim's team colour at the hit).
+- **White flash:** `Assets/Shaders/hit_flash.gdshader` (`flash` 0..1, `flash_color`) on a per-actor `ShaderMaterial` that `Actor_Body.gd` builds in `_ready`. Full white for 0.03 s, then a 0.08 s fade. It keeps alpha, so the invulnerability flicker (modulate alpha) still reads through it. TeamMember's team-change flash still uses overbright modulate; it composes with the shader.
+- **Kick and squash:** `Actor_Body.punch(dir, strength)`. An 8 px kick along the blow and a (1.2, 0.85) squash, easing back over 0.15 s. The kick is added on top of the velocity lag (`_lag_offset`). Strength is 1.0, or 1.5 on a crit (clamped at 1.6). Both reactions apply on the call, so the hit-stop that follows holds the impact pose, and both run on scaled time. `clear_reaction()` runs on respawn, because the body froze mid-reaction while the actor was disabled.
+- **Droplets:** `ImpactFX.hit_spray`. Victim-colour drops in a ±35° cone along the blow, living 0.35 s. There are 8, or 16 on a crit. They still use the procedural disc texture, because the Splat Pack has only splats and no drop sprites.
+- **Impact star:** `ImpactFX.impact_star`. A 7-point white star with an ink outline, built from Polygon2D + Line2D (no script). It sits `contact_inset` (18 px) back from the victim's centre, toward the attacker, at z 11, over the blade. It pops in with TRANS_BACK, holds, and frees itself. It lives 0.06 s with radius 22, or 0.1 s with radius 34 on a crit.
+- **Crit number:** `FloatingNumber.start(..., is_critical)` reads "N!", pops in from 2.2× and rests at 1.35×.
+- Every number lives in `HitFeel.TUNING` (`punch_strength`, `hit_drops`, `star_radius`, …). The shape constants live in `Actor_Body.gd` / `ImpactFX.gd`.
+- `hit_feel_probe` section F covers it. The probe's real-clock waits now add one process frame, so a frame that stalls past the deadline can't check before HitFeel's restore has run.

@@ -3,10 +3,11 @@ extends Node
 ## Hit & kill feel (docs/godot-prompter/plans/hit-and-kill-feel.md).
 ##
 ## Health calls on_hit for every landed hit and on_kill for every death; this
-## fans out to hit-stop (a global Engine.time_scale freeze), the arena
-## camera's shake, the death pop + droplet burst (ImpactFX) and the
-## persistent kill stain (the arena's Stains layer). TUNING is the single
-## table of feel numbers.
+## fans out to the victim's reaction (white flash + kick/squash on its
+## VisualBody, droplet spray, impact star — every hit, phase 2), hit-stop (a
+## global Engine.time_scale freeze), the arena camera's shake, the death pop
+## + droplet burst (ImpactFX) and the persistent kill stain (the arena's
+## Stains layer). TUNING is the single table of feel numbers.
 ##
 ## Hit-stop and shake are for the PLAYER's fights only: 3-7 AIs hit each
 ## other constantly, and a freeze the player didn't cause reads as lag (and
@@ -31,6 +32,21 @@ const TUNING: Dictionary = {
 	"stain_offset": 12.0,
 	# Off-map deaths splash this far inside the camera's visible edge.
 	"edge_splash_margin": 24.0,
+	# Phase 2 — every landed hit (AI-vs-AI too: these cost nothing global).
+	# Victim punch strength (1 = KICK_PX / SQUASH in Actor_Body.gd).
+	"punch_strength": 1.0,
+	"crit_punch_strength": 1.5,
+	# Victim-colour droplets sprayed along the blow.
+	"hit_drops": 8,
+	"crit_drops": 16,
+	# Impact star at the contact point: radius (world px) and scaled seconds.
+	"star_radius": 22.0,
+	"crit_star_radius": 34.0,
+	"star_seconds": 0.06,
+	"crit_star_seconds": 0.1,
+	# The contact point sits this far back from the victim's centre, toward
+	# where the blow came from.
+	"contact_inset": 18.0,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -59,9 +75,12 @@ func _process(_delta: float) -> void:
 	if get_tree().paused or Time.get_ticks_msec() >= _hitstop_until_msec:
 		end_hitstop()
 
-func on_hit(victim: Node, attacker, _amount: float, _dir: Vector2, is_critical: bool) -> void:
+## color: the victim's team colour at the hit (tints the droplets).
+func on_hit(victim: Node, attacker, _amount: float, dir: Vector2, is_critical: bool,
+		color: Color = Color.WHITE) -> void:
 	if not enabled:
 		return
+	_hit_visuals(victim, dir, is_critical, color)
 	var player_hurt := _is_player(victim)
 	if not player_hurt and not _is_player(attacker):
 		return
@@ -72,6 +91,31 @@ func on_hit(victim: Node, attacker, _amount: float, _dir: Vector2, is_critical: 
 		trauma += float(TUNING["shake_crit_bonus"])
 	hitstop(ms)
 	shake(trauma)
+
+## Phase 2 victim reaction, on every landed hit: the white flash and the
+## kick + squash on the visual body, the droplet spray along the blow and the
+## impact star at the contact point. Crits get more of each.
+func _hit_visuals(victim: Node, dir: Vector2, is_critical: bool, color: Color) -> void:
+	var victim_2d := victim as Node2D
+	if victim_2d == null or not victim_2d.is_inside_tree():
+		return
+	var blow := dir.normalized() if not dir.is_zero_approx() else Vector2.UP
+	var body := victim_2d.get_node_or_null("VisualBody")
+	if body and body.has_method("punch"):
+		body.flash()
+		body.punch(blow, TUNING["crit_punch_strength"] if is_critical else TUNING["punch_strength"])
+	var scene := victim_2d.get_tree().current_scene
+	if scene == null:
+		return
+	var effects := scene.get_node_or_null("Effects")
+	if effects == null:
+		return
+	var center := victim_2d.global_position
+	ImpactFX.hit_spray(effects, center, blow, color,
+			int(TUNING["crit_drops"] if is_critical else TUNING["hit_drops"]))
+	ImpactFX.impact_star(effects, center - blow * float(TUNING["contact_inset"]),
+			float(TUNING["crit_star_radius"] if is_critical else TUNING["star_radius"]),
+			float(TUNING["crit_star_seconds"] if is_critical else TUNING["star_seconds"]))
 
 ## off_map: the KillZone death plane — no pop and no stain, just a splash at
 ## the edge of the camera's view so the kill still lands.

@@ -20,6 +20,14 @@ extends SceneTree
 ##      oldest; ArenaManager's Play Again sweep clears them.
 ##   E. Plumbing + pop — a projectile hands its flight direction to Health;
 ##      a kill spawns the white death pop and a droplet burst along the blow.
+##   F. Hit polish (phase 2) — every hit (AI-vs-AI too) flashes the body full
+##      white through its own hit-flash material (modulate untouched), kicks
+##      it along the blow and squashes it, then springs back to exactly rest;
+##      victim-colour droplets spray in a cone along the blow (the old yellow
+##      particles are gone); an ink-outlined star pops on the side the blow
+##      came from and frees itself; a crit squashes harder, sprays more, pops
+##      a bigger star and a bigger "N!" number; clear_reaction resets; the
+##      master switch silences it all.
 ##
 ## `-s` discipline: runtime load() only, untyped vars, no game-class
 ## annotations, autoloads via guarded /root paths. Wall-clock waits use
@@ -61,8 +69,12 @@ func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_fails += 1
 
+## One extra process frame after the timer: a frame that stalls past the
+## deadline (first load of a resource) fires the timer before HitFeel's
+## per-frame real-clock restore has run in that frame.
 func _real(seconds: float) -> void:
 	await create_timer(seconds, true, false, true).timeout
+	await process_frame
 
 ## AI off (never a second brain in a probe); team AFTER add_child (the
 ## team-change flash needs the tree), as in auto_attack_probe.
@@ -92,6 +104,105 @@ func _in_view(cam, pos: Vector2) -> bool:
 	var half: Vector2 = cam.get_viewport_rect().size / cam.zoom * 0.5
 	var c: Vector2 = cam.get_screen_center_position()
 	return Rect2(c - half, half * 2.0).has_point(pos)
+
+## Effects children added since index `from`, sorted into the hit's parts.
+func _new_fx(effects, from: int) -> Dictionary:
+	var out := {"spray": null, "star": null, "number": null, "yellow": false}
+	for i in range(from, effects.get_child_count()):
+		var c = effects.get_child(i)
+		if c is CPUParticles2D:
+			out["spray"] = c
+			if c.color.is_equal_approx(Color.YELLOW):
+				out["yellow"] = true
+		elif c.has_method("is_crit"):
+			out["number"] = c
+		elif c.get_child_count() > 0 and c.get_child(0) is Polygon2D:
+			out["star"] = c
+	return out
+
+func _star_radius(star) -> float:
+	var r := 0.0
+	if star != null:
+		for p in star.get_child(0).polygon:
+			r = maxf(r, p.length())
+	return r
+
+func _phase2(inst, effects, ai1, ai2, a1h) -> void:
+	print("\n=== F: hit polish (phase 2) ===")
+	hf.end_hitstop()
+	var body1 = ai1.get_node("VisualBody")
+	var spr1 = ai1.get_node("VisualBody/Sprite2D")
+	var mat = spr1.material
+	_check(mat is ShaderMaterial and mat.shader != null and mat.shader.resource_path.ends_with("hit_flash.gdshader"),
+			"F: the body sprite carries the hit-flash shader")
+	_check(ai2.get_node("VisualBody/Sprite2D").material != mat, "F: the flash material is per actor")
+	await _real(0.5)
+	_check(float(body1.get_flash_amount()) == 0.0 and body1.scale == Vector2.ONE,
+			"F: at rest: no flash, no squash")
+
+	# --- a normal AI-vs-AI hit from the left (blow points right) ---
+	var n0: int = effects.get_child_count()
+	var pos0: Vector2 = body1.position
+	var color1: Color = a1h._team_color()
+	a1h.take_damage(5.0, ai2, Vector2.RIGHT)
+	_check(float(body1.get_flash_amount()) == 1.0, "F: a hit flashes the body full white at once (AI-vs-AI too)")
+	var m: Color = spr1.modulate
+	_check(m.r == 1.0 and m.g == 1.0 and m.b == 1.0, "F: the flash leaves the sprite's modulate alone (%s)" % m)
+	var squash_normal: float = body1.scale.x
+	_check(body1.scale.x > 1.05 and body1.scale.y < 0.95, "F: the hit squashes the body (%s)" % body1.scale)
+	_check((body1.position - pos0).x > 4.0, "F: the body kicks along the blow (%.1f px)" % (body1.position - pos0).x)
+	var fx := _new_fx(effects, n0)
+	var spray = fx["spray"]
+	var star = fx["star"]
+	var number = fx["number"]
+	_check(not bool(fx["yellow"]), "F: the old yellow hit particles are gone")
+	_check(spray != null and spray.direction.dot(Vector2.RIGHT) > 0.99 and is_equal_approx(spray.spread, 35.0),
+			"F: droplets spray in a cone along the blow")
+	_check(spray != null and spray.color.is_equal_approx(color1) and spray.amount == int(hf.TUNING["hit_drops"]),
+			"F: the spray is the victim's colour, hit_drops strong")
+	_check(star != null and (star.global_position - ai1.global_position).dot(Vector2.RIGHT) < -10.0,
+			"F: the impact star sits on the side the blow came from")
+	_check(number != null and not number.is_crit() and not String(number.get_text()).ends_with("!"),
+			"F: a normal hit's number has no '!'")
+	var normal_star_r := _star_radius(star)
+	var star_ref = weakref(star) if star != null else null
+	await _real(0.5)
+	_check(star_ref != null and star_ref.get_ref() == null, "F: the impact star frees itself")
+	_check(float(body1.get_flash_amount()) == 0.0 and body1.scale == Vector2.ONE and not body1.is_reacting(),
+			"F: flash and squash spring back to exactly rest")
+
+	# --- a crit from the right ---
+	n0 = effects.get_child_count()
+	a1h.take_damage(5.0, ai2, Vector2.LEFT, true)
+	_check(body1.scale.x > squash_normal + 0.03, "F: a crit squashes harder (%.2f vs %.2f)" % [body1.scale.x, squash_normal])
+	fx = _new_fx(effects, n0)
+	spray = fx["spray"]
+	star = fx["star"]
+	number = fx["number"]
+	_check(spray != null and spray.amount == int(hf.TUNING["crit_drops"]) and spray.amount > int(hf.TUNING["hit_drops"])
+			and spray.direction.dot(Vector2.LEFT) > 0.99, "F: a crit sprays more droplets, along its blow")
+	_check(_star_radius(star) > normal_star_r + 4.0,
+			"F: a crit pops a bigger star (%.0f vs %.0f)" % [_star_radius(star), normal_star_r])
+	_check(number != null and number.is_crit() and String(number.get_text()).ends_with("!"),
+			"F: a crit's number reads 'N!'")
+	await _real(0.3)
+	_check(number != null and is_instance_valid(number) and number.scale.x > 1.2,
+			"F: a crit's number rests bigger (%.2f)" % (number.scale.x if is_instance_valid(number) else 0.0))
+
+	# --- reset + master switch ---
+	body1.flash()
+	body1.punch(Vector2.UP, 1.0)
+	body1.clear_reaction()
+	_check(float(body1.get_flash_amount()) == 0.0 and body1.scale == Vector2.ONE and not body1.is_reacting(),
+			"F: clear_reaction drops a reaction in flight (respawn path)")
+	await _real(0.3)
+	hf.enabled = false
+	n0 = effects.get_child_count()
+	a1h.take_damage(5.0, ai2, Vector2.RIGHT)
+	fx = _new_fx(effects, n0)
+	_check(float(body1.get_flash_amount()) == 0.0 and body1.scale == Vector2.ONE and fx["spray"] == null and fx["star"] == null,
+			"F: master switch off -> no flash, punch, spray or star")
+	hf.enabled = true
 
 func _probe() -> void:
 	print("\n=== A: wiring ===")
@@ -151,7 +262,9 @@ func _probe() -> void:
 	_check(Engine.time_scale < 0.1 and hf.is_hitstopped(),
 			"B: the player's hit freezes time (scale %.2f)" % Engine.time_scale)
 	await _real(0.25)
-	_check(Engine.time_scale == 1.0 and not hf.is_hitstopped(), "B: time restored to exactly 1.0 after the freeze")
+	_check(Engine.time_scale == 1.0 and not hf.is_hitstopped(),
+			"B: time restored to exactly 1.0 after the freeze (scale %.2f, %d ms left)"
+			% [Engine.time_scale, maxi(int(hf._hitstop_until_msec) - Time.get_ticks_msec(), 0)])
 	ph.take_damage(5.0, enemy, Vector2.RIGHT)
 	_check(hf.is_hitstopped(), "B: the player getting hit freezes time")
 	hf.end_hitstop()
@@ -192,6 +305,8 @@ func _probe() -> void:
 	await _real(1.0)
 	_check(float(cam.trauma) == 0.0 and cam.offset == Vector2.ZERO, "C: shake decays back to exactly zero offset")
 
+	await _phase2(inst, effects, ai1, ai2, a1h)
+
 	print("\n=== D: stains ===")
 	var before: int = stains.get_stains().size()
 	var victim_color: Color = a1h._team_color()
@@ -212,7 +327,8 @@ func _probe() -> void:
 	for e in effects.get_children():
 		if e is Sprite2D and e.material != null:
 			pop_found = true
-		if e is CPUParticles2D and e.direction.dot(Vector2.RIGHT) > 0.99:
+		# spread 80 = the kill burst (the per-hit spray is a 35° cone).
+		if e is CPUParticles2D and e.direction.dot(Vector2.RIGHT) > 0.99 and is_equal_approx(e.spread, 80.0):
 			burst_found = true
 	_check(pop_found, "E: the kill spawns the white death pop in Effects")
 	_check(burst_found, "E: the droplet burst sprays along the blow")

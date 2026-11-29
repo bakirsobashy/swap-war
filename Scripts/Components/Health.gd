@@ -23,10 +23,6 @@ var _last_hit_dir: Vector2 = Vector2.ZERO
 @onready var _health_bar: HealthBar2D = _actor.get_node_or_null("HealthBar2D") as HealthBar2D
 @onready var _sprite: Sprite2D = _actor.get_node_or_null("VisualBody/Sprite2D") as Sprite2D
 
-## Flash colour for hits: overbright so it reads on any team texture (plain
-## WHITE equals the sprite's normal modulate, so the old flash was invisible).
-const HIT_FLASH := Color(1.8, 1.8, 1.8, 1.0)
-
 func _ready() -> void:
 	# NOT in "actors": only the actor body belongs there (Health in the group
 	# made direct arena runs register 8 actors / scoreboard rows).
@@ -50,14 +46,13 @@ func take_damage(amount: float, attacker: Node = null, hit_dir: Vector2 = Vector
 	current_health = clamp(current_health, 0.0, max_health)
 	_last_hit_dir = hit_dir.normalized()
 	health_changed.emit(current_health, max_health)
-	_flash_hit()
-	_spawn_hit_particles()
-	_spawn_floating_number(amount)
+	_spawn_floating_number(amount, is_critical)
 
 	if attacker:
 		_record_attacker(attacker)
+	# The flash, kick/squash, droplets and impact star all live in HitFeel.
 	if HitFeel:
-		HitFeel.on_hit(_actor, attacker, amount, _last_hit_dir, is_critical)
+		HitFeel.on_hit(_actor, attacker, amount, _last_hit_dir, is_critical, _team_color())
 
 	if current_health <= 0.0:
 		die()
@@ -68,36 +63,14 @@ func take_damage(amount: float, attacker: Node = null, hit_dir: Vector2 = Vector
 func is_dead() -> bool:
 	return _is_dead
 
-func _flash_hit() -> void:
-	var body := _actor.get_node_or_null("VisualBody/Sprite2D") as Sprite2D
-	if not body:
-		return
-	# Overbright so it reads on the team texture (WHITE is the sprite's normal
-	# modulate, so a WHITE flash was invisible). Restore to plain white keeping
-	# the invulnerability-flicker alpha: capturing the old colour would let an
-	# overlapping flash restore the flash itself.
-	var flash: Color = HIT_FLASH
-	flash.a = body.modulate.a
-	body.modulate = flash
-	# Capture the sprite weakly: the actor can be freed before this timer
-	# fires (match end), and a strong capture of a freed object makes the
-	# engine print "Lambda capture ... was freed" — the guard still no-ops,
-	# the weakref just keeps the console clean.
-	var body_ref: WeakRef = weakref(body)
-	_actor.get_tree().create_timer(0.08).timeout.connect(func() -> void:
-		var sprite := body_ref.get_ref() as Sprite2D
-		if sprite:
-			sprite.modulate = Color(1.0, 1.0, 1.0, sprite.modulate.a)
-	)
-
-func _spawn_floating_number(amount: float) -> void:
+func _spawn_floating_number(amount: float, is_critical: bool = false) -> void:
 	var effects := _actor.get_tree().current_scene.get_node_or_null("Effects")
 	if not effects:
 		return
 	var label := FloatingNumberScene.instantiate() as FloatingNumber
 	label.global_position = _actor.global_position + Vector2(randf_range(-10.0, 10.0), -50.0)
 	effects.add_child(label)
-	label.start(amount, _team_color(), Vector2.UP)
+	label.start(amount, _team_color(), Vector2.UP, is_critical)
 
 func _on_health_changed(current: float, max_health: float) -> void:
 	_update_bar(current, max_health)
@@ -108,40 +81,6 @@ func _update_bar(current := current_health, max := max_health) -> void:
 
 func _on_actor_died() -> void:
 	_update_bar(0.0, max_health)
-
-func _spawn_hit_particles() -> void:
-	var effects := _actor.get_tree().current_scene.get_node_or_null("Effects")
-	if not effects:
-		return
-
-	var particles := CPUParticles2D.new()
-	particles.global_position = _actor.global_position + Vector2(0.0, -20.0)
-	particles.amount = 8
-	particles.lifetime = 0.25
-	particles.explosiveness = 0.9
-	particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	particles.emission_sphere_radius = 8.0
-	particles.direction = Vector2(0, -1)
-	particles.spread = 60.0
-	particles.initial_velocity_min = 40.0
-	particles.initial_velocity_max = 90.0
-	particles.scale_amount_min = 1.0
-	particles.scale_amount_max = 3.0
-	particles.color = Color.YELLOW
-	particles.modulate = Color(1.0, 0.9, 0.4, 0.9)
-	effects.add_child(particles)
-	particles.emitting = true
-	particles.one_shot = true
-
-	# Weak capture — same reason as _flash_hit: the actor (and Effects) can
-	# be freed before this timer fires, and a strong capture of a freed
-	# object prints the "Lambda capture ... was freed" warning.
-	var particles_ref: WeakRef = weakref(particles)
-	_actor.get_tree().create_timer(particles.lifetime).timeout.connect(func() -> void:
-		var p := particles_ref.get_ref() as CPUParticles2D
-		if p:
-			p.queue_free()
-	)
 
 ## Untyped: the attribution can point at an actor freed since (Play Again).
 func _last_attacker():
@@ -218,6 +157,10 @@ func _respawn() -> void:
 		chosen = (spawn_points.pick_random() as Marker2D).global_position
 
 	_actor.global_position = chosen
+	# The visual body froze mid-reaction when the actor was disabled at death.
+	var visual := _actor.get_node_or_null("VisualBody")
+	if visual and visual.has_method("clear_reaction"):
+		visual.clear_reaction()
 	# The body kept its death velocity while disabled (a KillZone fall
 	# respawned at ~900 px/s downward) — start the new life at rest.
 	_actor.linear_velocity = Vector2.ZERO
