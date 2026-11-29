@@ -9,6 +9,8 @@ const REASON_TEXT := {
 	"Sudden Death": "won in sudden death",
 }
 const ROW_HEIGHT := 46.0
+## Hat icon beside each fighter's name (fighter identity).
+const HAT_ICON_SIZE := 34.0
 const SEPARATOR_COLOR := Color(0.811765, 0.878431, 0.941176, 1)
 
 @onready var panel: PanelContainer = %Panel
@@ -80,6 +82,20 @@ func _make_row(actor: Node, kills: int, rank: int, is_winner: bool) -> HBoxConta
 		badge = rank_label
 	badge.custom_minimum_size = Vector2(40, 0)
 	row.add_child(badge)
+
+	# The fighter's hat, so the end screen names the same fighters the match
+	# showed (colours changed all match; the hat never did).
+	var hat := TextureRect.new()
+	hat.name = "Hat"
+	var body := actor.get_node_or_null("VisualBody")
+	if body and body.has_method("get_hat_texture"):
+		hat.texture = body.get_hat_texture()
+	hat.custom_minimum_size = Vector2(HAT_ICON_SIZE, HAT_ICON_SIZE)
+	hat.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hat.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hat)
 
 	var name_label := Label.new()
 	name_label.theme_type_variation = &"RowLabel"

@@ -96,8 +96,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if _sampling:
 		var weapon = get_weapon()
-		if is_instance_valid(weapon) and weapon.is_inside_tree() and weapon.has_method("is_attacking") \
-				and weapon.is_attacking():
+		if is_instance_valid(weapon) and weapon.is_inside_tree() and _active(weapon):
 			_sample()
 		else:
 			_sampling = false
@@ -107,6 +106,12 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	queue_redraw()
+
+## Swinging, or flying as a throw (the spinning tip draws a swirl).
+func _active(weapon) -> bool:
+	if weapon.has_method("is_attacking") and weapon.is_attacking():
+		return true
+	return weapon.has_method("is_thrown") and weapon.is_thrown()
 
 func _sample() -> void:
 	var weapon = get_weapon()

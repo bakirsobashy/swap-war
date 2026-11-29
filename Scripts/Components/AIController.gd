@@ -45,12 +45,34 @@ const LEDGE_COAST := 0.14
 ## A threat this far above/below us can be passed under or over freely
 ## (is_past_threat).
 const CROSS_LEVEL_BAND := 128.0
+## A throw-built weapon is thrown at enemies this close (and out of swing
+## reach); it also sets the AI's Attack reach while holding one.
+const THROW_RANGE := 360.0
+## Bow (new-weapons plan B2): the draw the AI aims for grows with distance —
+## full at BOW_FULL_DRAW_DIST, never under BOW_MIN_DRAW (a too-short draw is
+## raised until the arrow can reach at all).
+const BOW_FULL_DRAW_DIST := 650.0
+const BOW_MIN_DRAW := 0.4
+## Arc clearance check: trajectory sample step and horizon (s); a world hit
+## closer than ARC_HIT_SLACK to the target still counts as reaching it.
+const ARC_STEP := 0.05
+const ARC_MAX_TIME := 2.0
+const ARC_HIT_SLACK := 30.0
+## The arc must cross the target's x within this many px of its height.
+const ARC_REACH_SLACK := 40.0
 
 # Virtual inputs read by Actor-Movement.gd
 var move_direction: float = 0.0
 var wants_jump: bool = false
 var wants_attack: bool = false
 var wants_drop: bool = false
+## Throw the held weapon (Actor-Movement reads it with an `in` guard, as the
+## player's Drop_Weapon). Only a weapon built to be thrown is (throw_ready).
+var wants_throw: bool = false
+## Bow: AttackState sets this the tick it means to loose a drawn arrow (by
+## letting go of wants_attack). Any other let-go of a draw — a state change,
+## the hazard escape — cancels the draw instead of wasting the arrow.
+var bow_release_ok: bool = false
 var aim_direction: Vector2 = Vector2.RIGHT
 ## Body facing the decision layer wants (Actor-Movement ranks it above both
 ## move input and the velocity fallback). 0 = no intent: movement governs.
@@ -140,6 +162,8 @@ func _physics_process(delta: float) -> void:
 	wants_jump = false
 	wants_attack = false
 	wants_drop = false
+	wants_throw = false
+	bow_release_ok = false
 
 	sensors.update(delta)
 	# Team-swap reaction window: the machine HOLDS its state with every
@@ -165,6 +189,14 @@ func _physics_process(delta: float) -> void:
 		wants_jump = false
 		wants_drop = false
 		wants_attack = false
+		wants_throw = false
+		bow_release_ok = false
+
+	# A draw nobody chose to loose this tick is cancelled, not fired.
+	if charged_armed() and not wants_attack and not bow_release_ok:
+		var bow = weapon_holder.current_weapon
+		if bow.is_drawing():
+			bow.cancel_draw()
 
 	_publish_facing()
 	_publish_aim()
@@ -212,8 +244,11 @@ func los_blocked() -> bool:
 	return sensors.no_los_time >= LOS_BLOCKED_TIME
 
 
-## Ranged trigger: a clear lane AND the gun's muzzle on target.
+## Ranged trigger: a clear lane AND the gun's muzzle on target. A charged
+## weapon (the Bow) has its own: a clear ARC and the bow on the arc's aim.
 func ranged_shot_ready(enemy: Node2D) -> bool:
+	if charged_armed():
+		return bow_shot_ready(enemy)
 	if not sensors.has_los_to_enemy or not is_ranged_armed():
 		return false
 	var to_enemy: Vector2 = (enemy.global_position - actor.global_position).normalized()
@@ -228,6 +263,127 @@ func melee_swing_ready(enemy: Node2D) -> bool:
 	if not is_armed() or is_ranged_armed():
 		return false
 	return weapon_holder.current_weapon.can_hit(enemy)
+
+
+## Holding a charged weapon (the Bow): draw by holding wants_attack.
+func charged_armed() -> bool:
+	if not is_armed():
+		return false
+	var weapon = weapon_holder.current_weapon
+	return is_instance_valid(weapon) and weapon.has_method("set_trigger")
+
+
+## Launch direction for a shot at `to` (relative) at `speed` under gravity
+## `g`: the LOW arc. Vector2.ZERO when the target is out of reach.
+static func ballistic_dir(to: Vector2, speed: float, g: float) -> Vector2:
+	var x := absf(to.x)
+	if x < 1.0 or g <= 0.0:
+		return to.normalized()
+	var y := -to.y   # up is positive
+	var v2 := speed * speed
+	var disc := v2 * v2 - g * (g * x * x + 2.0 * y * v2)
+	if disc < 0.0:
+		return Vector2.ZERO
+	var theta := atan2(v2 - sqrt(disc), g * x)
+	return Vector2(signf(to.x) * cos(theta), -sin(theta))
+
+
+func _bow_gravity() -> float:
+	var data = weapon_holder.current_weapon._data
+	return float(data.projectile_gravity) if data else 0.0
+
+
+func _bow_speed(ratio: float) -> float:
+	var bow = weapon_holder.current_weapon
+	return float(bow._data.projectile_speed) * float(bow.speed_share(ratio))
+
+
+## The draw (0..1) to loose at `enemy`: grows with distance, and is raised
+## until the arrow can reach at all.
+func bow_draw_target(enemy: Node2D) -> float:
+	var to: Vector2 = enemy.global_position - actor.global_position
+	var r := clampf(to.length() / BOW_FULL_DRAW_DIST, BOW_MIN_DRAW, 1.0)
+	var g := _bow_gravity()
+	while r < 1.0 and ballistic_dir(to, _bow_speed(r), g) == Vector2.ZERO:
+		r = minf(r + 0.1, 1.0)
+	return r
+
+
+## Where the bow should point to land an arrow on `enemy` at its draw
+## target (a 45° lob toward it when even a full draw can't reach).
+func bow_aim(enemy: Node2D) -> Vector2:
+	var to: Vector2 = enemy.global_position - actor.global_position
+	var dir := ballistic_dir(to, _bow_speed(bow_draw_target(enemy)), _bow_gravity())
+	if dir == Vector2.ZERO:
+		dir = Vector2(signf(to.x) if to.x != 0.0 else 1.0, -1.0).normalized()
+	return dir
+
+
+## Bow trigger: the bow on the arc's aim and the arc itself clear of terrain
+## all the way to the enemy (a straight lane says nothing about a lob).
+func bow_shot_ready(enemy: Node2D) -> bool:
+	if not charged_armed() or enemy == null or not is_instance_valid(enemy):
+		return false
+	var bow = weapon_holder.current_weapon
+	var desired := bow_aim(enemy)
+	if bow.get_fire_direction().dot(desired) < FIRE_DOT_GATE:
+		return false
+	var muzzle := bow.get_node_or_null("Visuals/Muzzle") as Node2D
+	var from: Vector2 = muzzle.global_position if muzzle else actor.global_position
+	return arc_clear(from, desired * _bow_speed(bow_draw_target(enemy)), _bow_gravity(), enemy.global_position)
+
+
+## Sample the trajectory from `from` at `velocity` under gravity `g` and
+## ray-check each step against the solid world: true when the arc crosses
+## the target's x within ARC_REACH_SLACK of its height (or hits terrain
+## right at the target) without touching terrain first. Crossing the x far
+## above or below — a hopeless 45° lob at an enemy out of reach — is false.
+func arc_clear(from: Vector2, velocity: Vector2, g: float, target: Vector2) -> bool:
+	var side := signf(target.x - from.x)
+	if side == 0.0:
+		return false   # straight up/down: not a bow shot
+	var space := actor.get_world_2d().direct_space_state
+	var p := from
+	var v := velocity
+	var t := 0.0
+	while t < ARC_MAX_TIME:
+		var next := p + v * ARC_STEP + Vector2(0.0, 0.5 * g * ARC_STEP * ARC_STEP)
+		v.y += g * ARC_STEP
+		var params := PhysicsRayQueryParameters2D.create(p, next, 1)
+		params.exclude = [actor.get_rid()]
+		var hit := space.intersect_ray(params)
+		if not hit.is_empty():
+			return (hit["position"] as Vector2).distance_to(target) < ARC_HIT_SLACK
+		if (next.x - target.x) * side >= 0.0:
+			# Height where the arc crosses the target's x (linear between samples).
+			var f := clampf((target.x - p.x) / (next.x - p.x), 0.0, 1.0) if next.x != p.x else 1.0
+			var y_cross := lerpf(p.y, next.y, f)
+			return absf(y_cross - target.y) < ARC_REACH_SLACK
+		p = next
+		t += ARC_STEP
+	return false
+
+
+## Holding a weapon built to be thrown (the Throwing Axe).
+func throw_armed() -> bool:
+	if not is_armed():
+		return false
+	var weapon = weapon_holder.current_weapon
+	return is_instance_valid(weapon) and weapon.has_method("prefers_throw") and weapon.prefers_throw()
+
+
+## Throw trigger (new-weapons plan B1): a throw-built weapon, the enemy
+## within THROW_RANGE but out of swing reach (up close the swing is the
+## better move — the throw leaves us unarmed), a clear lane (the same
+## 20 px LOS lane guns fire through), and the body facing it.
+func throw_ready(enemy: Node2D) -> bool:
+	if not throw_armed() or not sensors.has_los_to_enemy:
+		return false
+	var d: float = actor.global_position.distance_to(enemy.global_position)
+	if d > THROW_RANGE or weapon_holder.current_weapon.can_hit(enemy):
+		return false
+	var dx: float = enemy.global_position.x - actor.global_position.x
+	return absf(dx) < 4.0 or signf(dx) == signf(actor.facing_direction)
 
 
 ## The trigger for whatever we hold: the gun's lane + muzzle gate, or the
@@ -303,6 +459,9 @@ func attack_reach() -> float:
 	var reach := attack_range
 	if weapon_holder and weapon_holder.is_holding_weapon() and weapon_holder.current_weapon:
 		reach = maxf(reach, weapon_holder.current_weapon.get_attack_range())
+	# A throw-built weapon fights from throwing distance (Attack throws it).
+	if throw_armed():
+		reach = maxf(reach, THROW_RANGE)
 	return reach
 
 
@@ -339,6 +498,31 @@ func _publish_facing() -> void:
 
 func _publish_aim() -> void:
 	aim_direction = sensors.aim_direction
+	# A bow lobs: aim along the ballistic arc for the draw we'll loose at,
+	# rotating the sensors' aim (it carries the deliberate aim error).
+	if charged_armed() and sensors.nearest_enemy and is_instance_valid(sensors.nearest_enemy):
+		var to_enemy: Vector2 = sensors.nearest_enemy.global_position - actor.global_position
+		if to_enemy.length() > 1.0:
+			var arc := bow_aim(sensors.nearest_enemy)
+			aim_direction = aim_direction.rotated(wrapf(arc.angle() - to_enemy.angle(), -PI, PI))
+		return
+	# A throw falls under gravity: aim above the enemy by about what the
+	# weapon drops on its way there (flight time at the launch speed, less
+	# the launch's own upward bias).
+	if throw_armed() and sensors.nearest_enemy and is_instance_valid(sensors.nearest_enemy):
+		var to: Vector2 = sensors.nearest_enemy.global_position - actor.global_position
+		var speed: float = WeaponBase.THROW_SPEED
+		var data = weapon_holder.current_weapon._data
+		if data:
+			speed *= data.throw_speed_mult
+		var t: float = to.length() / maxf(speed, 1.0)
+		var drop: float = 0.5 * float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)) * t * t \
+				- WeaponBase.THROW_LIFT * t
+		if drop > 0.0 and to.length() > 1.0:
+			# Rotate the sensors' aim (it carries the deliberate aim error)
+			# by the correction, rather than replacing it.
+			var correction: float = (to + Vector2(0.0, -drop)).angle() - to.angle()
+			aim_direction = aim_direction.rotated(wrapf(correction, -PI, PI))
 
 
 # --- events ----------------------------------------------------------------------

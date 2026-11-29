@@ -44,7 +44,7 @@ func _run() -> void:
 	var sfx_was: bool = audio.sfx_enabled
 	audio.sfx_enabled = true
 	for method in ["play_hit", "play_wall_hit", "play_death", "play_jump", "play_land", "play_melee_attack",
-			"play_ranged_fire", "play_team_swap", "play_win", "play_pickup", "play_drop"]:
+			"play_ranged_fire", "play_team_swap", "play_win", "play_pickup", "play_drop", "play_weapon_break", "play_throw", "play_bow_draw", "play_bow_release", "play_smash"]:
 		audio.call(method)
 	await process_frame
 	_check(true, "every play_* entry point ran")

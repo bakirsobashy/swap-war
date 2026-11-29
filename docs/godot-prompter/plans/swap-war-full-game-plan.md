@@ -1,7 +1,7 @@
 # Swap-War — Full Game Development Plan
 
 > From Brackeys Game Jam prototype to a polished single-player vs AI arena brawler for **web** and **mobile**.
-> Version 1.0 — 2026-09-12
+> Version 1.0 — 2026-09-12 · Updated 2026-11-29: Phase 6 (gap review) added; Next Immediate Actions refreshed.
 
 ---
 
@@ -430,7 +430,7 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
    - Enable damage on dropped/thrown weapons when impact velocity is high enough.
    - Add `thrown_by` field so thrower is not self-damaged.
    - Cap damage to avoid one-shot throws.
-2. **New weapons:**
+2. **New weapons:** *(2026-11-29: a 14-sprite weapon pack arrived; the implementation plan is in `new-weapons.md`. Phase A is done: Dagger, Longsword, Axe, Hammer (stats only, the smash is Phase B4) and Pole. B1 throwing is done too: Drop throws, every weapon hurts on a fast hit, and the Throwing Axe exists. That covers item 1 below, thrown weapon damage. B2 is done as well: the Bow, a charged weapon with arcing arrows and an AI that lobs. B3 (the Staff's magic orb) and B4 (the Hammer's overhead smash with a ground shockwave) complete the plan.)*
    - **Hammer:** slow, high damage, high knockback, low durability.
    - **Dagger:** fast, low damage, high durability, quick attacks.
    - **Bomb / Grenade:** thrown AOE, explodes after short timer or on impact.
@@ -568,6 +568,76 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
 
 ---
 
+### Phase 6 — Gap Review (added 2026-11-29)
+
+**Goal:** close the gaps between Swap-War and a finished party brawler that Phases 4–5 don't already cover. The review came after the VFX passes landed (hit & kill feel, team swap, movement, weapons, hazards: PRs #10 and #11).
+
+Items marked **(scope)** would change a **Vision Lock** decision (single-player only, 1 + 3 AI, no progression). They're listed under Open Decisions and wait for a yes before any work starts.
+
+#### 6.1 Readability of the swap (the core mechanic)
+
+1. **Colour-blind support: team symbols.** Teams are told apart by colour alone (`TeamPalette.COLORS`: green, red, purple, yellow), and the game asks "who's on my team now?" every 10 s. Red/green is the most common colour-blind confusion.
+   - Give each team a symbol, or a pattern if symbols read poorly, alongside its colour.
+   - Show it everywhere colour carries team identity: on the fighter (`VisualBody`), in the swap preview (`ActorMarker`), on the scoreboard dot (`TeamDot`), in the post-round rows, and on the swap ring and glint (`PaintRing`, `SwapVignette`).
+   - **Decide:** always on, or a Settings toggle.
+   - Add a probe check that every team has a distinct symbol and that each surface draws it.
+2. **Fighter identity that survives a swap.** **Done 2026-11-29 (hats): see `fighter-hats.md`.** Every fighter has the same round body, and the one thing that tells them apart, colour, changes every swap. You can't follow "the one who just betrayed me" through a swap.
+   - Give each fighter something that persists: a hat or face variant, or a small in-world name tag. `ArenaManager` already names AIs, but names only show on the scoreboard.
+   - Assign it at spawn, keep it through respawns and swaps, and match the scoreboard to it.
+3. **Scoring that rewards the swap.** Points are plain individual kills (`ScoreManager`), so the swap changes who you *can* hit but not why you'd want to. `TeamManager.teams_swapped(old, new)` now exists to hang these on:
+   - **Betrayal bonus:** extra points for a kill on someone who was your teammate before the last swap.
+   - **Team points:** banked at each swap, for the team with the most kills during that swap window.
+   - **New win modes:** last team standing per swap window (already a stretch idea in the Vision Lock), and king of the hill.
+
+#### 6.2 Input and players
+
+4. **Gamepad support.** `project.godot` has no joypad bindings at all.
+   - Bind every gameplay action (move, jump, drop, attack, drop weapon, pause) and the `ui_*` menu actions. `MenuFocus` already drives keyboard and gamepad focus in menus.
+   - Aim with the right stick: reuse the touch aim-stick path (`TouchControls.get_aim_stick_value` → `Actor-Movement._get_target_aim`).
+   - Keep the existing contract that Attack's mouse binding never fires through the HUD pause button.
+5. **Local multiplayer: 2–4 humans with gamepads (scope).** "Your friend becomes your enemy every 10 s" is the strongest couch hook the game could have. It needs 6.2.4 first. Then:
+   - per-device input in `Actor-Movement`, which today assumes exactly one `is_player`
+   - one arrow per player (`ActorMarker`)
+   - a rethink of the player-only rules in `HitFeel` (hit-stop, shake, swap glint)
+   - a camera that frames every player, which ties in with the follow camera from 4.1
+6. **Bigger matches (scope).** The AI count is capped at 3 (`SettingsManager.set_match_options` clamps to 1..3), so a match has at most 4 fighters. Raising it needs more spawn points per arena, and a performance check (5.3).
+
+#### 6.3 Depth and variety
+
+7. **A defensive or mobility move.** Today you can run, jump, drop through platforms and attack. There's no dodge, dash, block or parry, so there's little room to get better at fighting.
+   - Pick one, a dash or a block.
+   - Add it to `Actor-Movement` and give it a touch button.
+   - Teach the AI to use it, at least on the future harder difficulties.
+8. **Music.** Only `Street-Chaos.ogg` plays, everywhere (`AudioManager.DEFAULT_MUSIC_PATH`). `Street-Mayhem_Looping.ogg`, `Pixel-City-Cruising.ogg` and `Desert-Mayhem.ogg` are already in `Assets/audio/music/` and never used.
+   - Separate menu and match tracks, or a track per arena.
+   - Fold in 5.6's ducking at the swap cue.
+9. **Onboarding.** How to Play is a static text panel (MainMenu `HelpPanel`), and the swap rule is what new players will find confusing. Add a guided first match or a practice mode: a stripped-down arena that walks through pickup, attack and one swap. The Vision Lock already lists this as a stretch goal.
+
+#### 6.4 Retention and release
+
+10. **Post-match stats and awards.** The end screen (`PostRoundMenu`) shows scores only.
+    - Track kills, deaths, betrayals and swaps survived per fighter.
+    - Show a few fun awards, like "most betrayals" and "longest loyalty".
+11. **Progression, unlocks, achievements (scope).** For example, unlockable cosmetics from 6.1.2 or arenas. The Vision Lock says none for this release.
+12. **Settings gaps.**
+    - Key rebinding, for the keyboard and for gamepads once 6.2.4 lands.
+    - Localization: English only today, so add a `TranslationServer` pass with the strings pulled out first.
+13. **Release basics.**
+    - A credits screen crediting the Kenney packs (CC0, credit as courtesy), the music and the UI kit.
+    - A check of the app icon and splash for web and Android.
+    - The store page (5.1's itch.io page) with GIFs of the new VFX.
+
+**Suggested order:**
+1. 6.1.1 colour-blind symbols: small, and protects the core mechanic.
+2. 6.2.4 gamepad support: unblocks 6.2.5.
+3. 6.1.2 fighter identity.
+4. 6.3.8 music: nearly free.
+5. 6.4.13 credits.
+6. 6.1.3 swap scoring.
+7. The rest, with the **(scope)** items after their Open Decision is settled.
+
+---
+
 ## File Additions Summary
 
 ### New Scenes
@@ -628,6 +698,7 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
 | 5–6 | Mobile Ready | Touch controls, input abstraction, UI scaling, web + mobile exports boot |
 | 7–8 | Content | 3 arenas, new weapons, AI difficulty, juice (screenshake, team swap FX) |
 | 9–10 | Release Prep | Performance pass, balance, final audio pass, itch.io page, settings persistence |
+| Next | Gap Review (Phase 6) | Colour-blind team symbols, gamepad support, persistent fighter identity, music variety, credits; swap scoring; the **(scope)** items once decided |
 
 ---
 
@@ -656,17 +727,28 @@ This plan locks scope, fixes the critical bugs, builds the missing shell, and th
 
 3. **Player 2 / local multiplayer**
    - Input abstraction keeps the door open. Not in this release.
+   - **Revisit (2026-11-29, Phase 6.2.5):** local co-op with 2–4 gamepads is the strongest fit for the swap hook. It changes the "single-player vs AI only" scope lock. Gamepad support (6.2.4) is in scope either way and comes first.
 
 4. **Monetization / progression**
    - None for this release. Consider unlockable characters/arenas as a future update.
+   - **Revisit (2026-11-29, Phase 6.4.11):** achievements or unlockable cosmetics would build on the fighter identity work (6.1.2). Still out of scope until decided.
+
+5. **Match size (added 2026-11-29, Phase 6.2.6)**
+   - Locked at 1 human + up to 3 AI. Raise the cap (more chaos per swap, more spawn points, a performance cost), or keep 4 fighters?
+
+6. **Team symbols: always on, or a setting? (added 2026-11-29, Phase 6.1.1)**
+   - Always on helps everyone read the swap, and costs some visual noise. A Settings toggle keeps the clean look by default.
 
 ---
 
 ## Next Immediate Actions
 
-1. Confirm this plan and remaining open decisions.
-2. Create `Scenes/UI/MainMenu.tscn` and `Scripts/UI/MainMenu.gd`.
-3. Change `project.godot` main scene to MainMenu.
-4. Begin Phase 1 implementation.
+*Refreshed 2026-11-29. The original list (main menu, main scene, Phase 1) is done.*
+
+1. Review and merge PR #11: hit & kill feel phase 3, plus the team-swap, movement, weapon and hazard VFX.
+2. **Performance pass (5.3).** The VFX work makes every hit, landing, swing, swap and pickup create short-lived particle and drawing nodes. Profile a full match on web and Android, and pool the effect nodes and projectiles if it stutters.
+3. **Colour-blind team symbols (6.1.1).** Settle Open Decision 6 first.
+4. **Final arenas and a follow camera (4.1).** The 62×62-tile arenas at 62 px don't fit the current fixed camera.
+5. **Gamepad support (6.2.4),** then settle Open Decision 3 (local multiplayer).
 
 **Important:** No existing platform geometry, AI navigation waypoints, or TileMapLayer data in `Scenes/arena.tscn` will be edited without explicit permission. Platform-related work in Phase 2 is limited to fixing the `Actor-Movement.gd` layer-3 check while preserving current behavior.

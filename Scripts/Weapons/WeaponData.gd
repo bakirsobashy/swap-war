@@ -42,3 +42,37 @@ extends Resource
 
 ## Display texture for the weapon when held / on the ground.
 @export var texture: Texture2D = null
+
+## Thrown (new-weapons plan B1): damage at full throw speed, before the
+## speed scaling and the cap. Negative = the weapon's normal damage.
+@export var throw_damage: float = -1.0
+
+## Thrown: launch speed multiplier on WeaponBase.THROW_SPEED.
+@export var throw_speed_mult: float = 1.0
+
+## Built to be thrown (the Throwing Axe): the AI throws it from range
+## instead of closing to swing.
+@export var prefers_throw: bool = false
+
+## Ranged: the projectile's art (null = the default shot) and gravity
+## (px/s², 0 = a straight bolt). The Bow's arrows fall (plan B2).
+@export var projectile_texture: Texture2D = null
+@export var projectile_gravity: float = 0.0
+## Ranged: a round hit area of this radius (px) instead of the default
+## bolt's thin box (the Staff's orb, plan B3); 0 = the default.
+@export var projectile_radius: float = 0.0
+## Ranged: tint the projectile's art in the shooter's team colour (white
+## art, ink outline — the Staff's orb).
+@export var projectile_tint_team: bool = false
+
+## Charged weapons (the Bow, plan B2): seconds to a full draw; 0 = fires on
+## the press like a gun. A quick release still fires, at min_draw_share of
+## the damage and MIN_SPEED_SHARE (Bow.gd) of the speed.
+@export var draw_time: float = 0.0
+@export var min_draw_share: float = 0.3
+
+func is_charged() -> bool:
+	return draw_time > 0.0
+
+func get_throw_damage() -> float:
+	return throw_damage if throw_damage >= 0.0 else damage

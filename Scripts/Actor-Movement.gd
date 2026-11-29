@@ -398,20 +398,46 @@ func _update_attack() -> void:
 		return
 	if not _weapon_holder.is_holding_weapon():
 		return
+	# Drop_Weapon throws (new-weapons plan B1): E / the DROP touch button, or
+	# the AI's wants_throw.
 	if _get_drop_weapon_input():
-		_weapon_holder.drop_weapon()
+		_weapon_holder.throw_weapon()
+		return
+	var weapon := _weapon_holder.current_weapon as WeaponBase
+	# Charged weapons (the Bow, plan B2) take the trigger's HELD state every
+	# tick: holding draws, letting go looses. Everything else fires on press.
+	if weapon and weapon.has_method("set_trigger"):
+		weapon.set_trigger(_get_attack_held())
 		return
 	if not _get_attack_input():
 		return
-	var weapon := _weapon_holder.current_weapon as WeaponBase
 	if weapon:
 		# Let the weapon class play its own attack sound so melee/ranged can
 		# handle cooldown checks and avoid doubling up with projectile spawn.
 		weapon.attack()
 
+## The attack trigger's HELD state, for charged weapons (the Bow): the
+## player holds Attack (left mouse / the ATTACK touch button — never through
+## the HUD pause button), or with Auto Attack on touch, keeps the aim stick
+## deflected (the draw is loosed when the thumb lifts); the AI holds
+## wants_attack.
+func _get_attack_held() -> bool:
+	if is_player:
+		if Input.is_action_pressed("Attack") and not _pointer_over_ui():
+			return true
+		if _auto_attack_enabled():
+			var tc = _get_touch_controls()
+			return tc != null and tc.get_aim_stick_value().length_squared() > 0.0
+		return false
+	if _ai_controller and "wants_attack" in _ai_controller:
+		return _ai_controller.wants_attack
+	return false
+
 func _get_drop_weapon_input() -> bool:
 	if is_player:
 		return Input.is_action_just_pressed("Drop_Weapon")
+	if _ai_controller and "wants_throw" in _ai_controller:
+		return _ai_controller.wants_throw
 	return false
 
 func _apply_friction(state: PhysicsDirectBodyState2D) -> void:

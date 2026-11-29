@@ -28,10 +28,10 @@ max_contacts_reported = 4
 script = ExtResource("1_7ei5c")
 
 [node name="HealthBar2D" parent="." unique_id=788683536 instance=ExtResource("8_hb")]
-position = Vector2(0, -55)
+position = Vector2(0, -70)
 
 [node name="ActorMarker" type="Node2D" parent="."]
-position = Vector2(0, -68)
+position = Vector2(0, -84)
 script = ExtResource("9_marker")
 
 [node name="VisualBody" type="Node2D" parent="." unique_id=1990988547]

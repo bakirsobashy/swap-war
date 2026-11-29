@@ -8,9 +8,9 @@ extends Node2D
 
 const FONT := preload("res://Assets/ui/ui-2.0/scribble_ui/fonts/CabinSketch-Bold.ttf")
 
-## Start height above the killer's centre: clear of the health bar (-55) and
-## the player's arrow (-68).
-const OFFSET_Y := -120.0
+## Start height above the killer's centre: clear of the hat (top ~-48), the
+## health bar (-70) and the player's arrow (-84, drawn up to ~-102).
+const OFFSET_Y := -132.0
 const RISE_PX := 34.0
 const LIFETIME := 0.9
 ## The last part of the lifetime fades out.

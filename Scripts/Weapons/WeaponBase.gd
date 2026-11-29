@@ -31,6 +31,42 @@ var _air_speed: float = 0.0
 ## Seconds until this weapon's next pickable glint (HitFeel.on_weapon_glint).
 var _glint_timer: float = 0.0
 
+## --- Throwing (new-weapons plan B1) -----------------------------------------
+## Drop_Weapon (E / the DROP touch button) throws the held weapon along the
+## aim. While the throw is live the weapon also collides with actors; the
+## first one it hits (never the thrower, never the thrower's team) takes
+## damage scaled by the impact speed and capped, credited to the thrower.
+## The throw ends on that hit, on touching the world, when it slows down or
+## after THROW_MAX_SECONDS — then it is an ordinary ground weapon again.
+## Deaths, breaks and despawns still drop gently (drop()): they aren't
+## attacks.
+const THROW_SPEED := 850.0             # px/s along the aim (x WeaponData.throw_speed_mult)
+const THROW_LIFT := 120.0              # px/s upward bias: flat throws dip less
+const THROW_INHERIT := 0.3             # share of the thrower's own velocity
+const THROW_SPIN := 16.0               # rad/s
+const THROW_MAX_SECONDS := 1.6
+## Impact speed (px/s) for any damage / for full damage.
+const THROW_MIN_DAMAGE_SPEED := 260.0
+const THROW_FULL_DAMAGE_SPEED := 750.0
+## Below full speed the damage scales down to this share.
+const THROW_MIN_DAMAGE_SHARE := 0.35
+## One throw never deals more than this (crit included): no one-shot throws.
+const THROW_DAMAGE_CAP := 45.0
+## Thrown hits push this share of the weapon's knockback.
+const THROW_KNOCKBACK_SHARE := 0.7
+## The throw leaves the hand this far along the aim.
+const THROW_RELEASE_OFFSET := 10.0
+## The first ms of a throw can't end it for being slow (launch is deferred).
+const THROW_GRACE_MSEC := 120
+
+var _thrown: bool = false
+## The thrower (untyped: it can be freed while the weapon flies).
+var _thrown_by = null
+var _thrown_until_msec: int = 0
+## Speed of the last physics step spent touching nothing — the impact speed,
+## read before the collision response slows the weapon.
+var _flight_speed: float = 0.0
+
 const GROUND_MASK: int = CollisionConfig.MASK_GROUND_WEAPON  # World + Weapons: ground weapons collide with level and each other.
 const HELD_MASK: int = CollisionConfig.LAYER_WORLD | CollisionConfig.LAYER_ACTORS  # World + other actors: held weapons physically shove actors (no damage — melee hits come from the HitBox during a swing). The holder is excluded via collision exception; other weapons are never touched.
 const GROUND_LAYER: int = CollisionConfig.LAYER_WEAPONS  # Layer 4 (Weapons), same as the weapon scenes.
@@ -63,10 +99,15 @@ func _ready() -> void:
 ## Landing detection for the dust puff, free weapons only: falling with no
 ## contact records the speed; the first step that touches something reports
 ## it (HitFeel filters by speed, so resting and rolling contacts stay quiet).
+## While thrown it also tracks the flight speed and ends the throw on
+## anything that isn't an actor (actor hits end it in _on_body_entered), on
+## slowing down, or on the time cap.
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	if _held:
 		_air_speed = 0.0
 		return
+	if _thrown:
+		_track_throw(state)
 	if state.get_contact_count() == 0:
 		_air_speed = maxf(state.linear_velocity.y, 0.0)
 		return
@@ -145,7 +186,128 @@ func get_attack_range() -> float:
 
 
 func can_be_picked_up() -> bool:
-	return not _held and Time.get_ticks_msec() >= _pickup_allowed_at_msec
+	return not _held and not _thrown and Time.get_ticks_msec() >= _pickup_allowed_at_msec
+
+
+## Mid-throw (can hurt whoever it hits).
+func is_thrown() -> bool:
+	return _thrown
+
+
+## Built to be thrown (the AI throws it from range).
+func prefers_throw() -> bool:
+	return _data != null and _data.prefers_throw
+
+
+## Throw the held weapon along `aim` (WeaponHolder.throw_weapon, from the
+## Drop_Weapon input). Same release as drop() — the holder lets go, the
+## pickup delay starts — but launched hard along the aim, spinning, with the
+## throw window open.
+func throw(aim: Vector2) -> void:
+	if not _held:
+		return
+	var thrower := _holder
+	var dir := aim.normalized() if not aim.is_zero_approx() else Vector2(_target_facing, 0.0)
+	var speed := THROW_SPEED * (_data.throw_speed_mult if _data else 1.0)
+	var velocity := dir * speed + Vector2(0.0, -THROW_LIFT)
+	if is_instance_valid(thrower):
+		velocity += thrower.linear_velocity * THROW_INHERIT
+	var spin_side := signf(dir.x) if absf(dir.x) > 0.01 else _target_facing
+	_held = false
+	_holder = null
+	_socket = null
+	_pickup_allowed_at_msec = Time.get_ticks_msec() + int(PICKUP_DELAY_SEC * 1000.0)
+	_thrown = true
+	_thrown_by = thrower
+	_thrown_until_msec = Time.get_ticks_msec() + int(THROW_MAX_SECONDS * 1000.0)
+	_flight_speed = velocity.length()
+	scale = Vector2.ONE
+	gravity_scale = 1.0
+	collision_layer = GROUND_LAYER
+	# Thrown: actors too, so the hit registers (body_entered). The thrower is
+	# kept out through the collision exception until the throw ends.
+	collision_mask = GROUND_MASK | CollisionConfig.LAYER_ACTORS
+	call_deferred("_do_throw", velocity, spin_side * THROW_SPIN, dir)
+
+
+func _do_throw(velocity: Vector2, spin: float, dir: Vector2) -> void:
+	global_position += dir * THROW_RELEASE_OFFSET
+	freeze = false
+	lock_rotation = false
+	linear_velocity = velocity
+	angular_velocity = spin
+
+
+func _track_throw(state: PhysicsDirectBodyState2D) -> void:
+	var speed := state.linear_velocity.length()
+	if state.get_contact_count() == 0:
+		_flight_speed = speed
+	else:
+		for i in state.get_contact_count():
+			var other := state.get_contact_collider_object(i)
+			if not (other is Node and _health_of(other) != null):
+				call_deferred("_end_throw")   # the world (or another weapon)
+				return
+	# The launch velocity lands via a deferred call: give the first steps a
+	# grace before "slowed down" can end the throw.
+	var since := Time.get_ticks_msec() - (_thrown_until_msec - int(THROW_MAX_SECONDS * 1000.0))
+	if (since > THROW_GRACE_MSEC and speed < THROW_MIN_DAMAGE_SPEED * 0.5) \
+			or Time.get_ticks_msec() >= _thrown_until_msec:
+		call_deferred("_end_throw")
+
+
+## Back to an ordinary ground weapon: world-only collisions, the thrower no
+## longer excluded.
+func _end_throw() -> void:
+	if not _thrown:
+		return
+	_thrown = false
+	collision_mask = GROUND_MASK
+	if is_instance_valid(_thrown_by):
+		remove_collision_exception_with(_thrown_by)
+	_thrown_by = null
+
+
+## Impact damage for a thrown hit at `speed`: the weapon's throw damage,
+## scaled down below full speed (none under the minimum), crit x1.5, capped.
+func throw_damage_at(speed: float, is_critical: bool = false) -> float:
+	if _data == null or speed < THROW_MIN_DAMAGE_SPEED:
+		return 0.0
+	var t := clampf((speed - THROW_MIN_DAMAGE_SPEED) / (THROW_FULL_DAMAGE_SPEED - THROW_MIN_DAMAGE_SPEED), 0.0, 1.0)
+	var dmg := _data.get_throw_damage() * lerpf(THROW_MIN_DAMAGE_SHARE, 1.0, t)
+	if is_critical:
+		dmg *= 1.5
+	return minf(dmg, THROW_DAMAGE_CAP)
+
+
+## A thrown weapon striking an actor: one hit per throw, never the thrower
+## or its teammates, credited to the thrower (kill + score attribution).
+func _thrown_hit(body: Node) -> void:
+	var thrower = _thrown_by if is_instance_valid(_thrown_by) else null
+	if body == thrower:
+		return
+	var health := _health_of(body)
+	if health == null:
+		return
+	call_deferred("_end_throw")
+	if thrower != null and TeamMember.is_same_team(thrower, body):
+		return
+	var is_critical := _data != null and randf() < _data.critical_chance
+	var dmg := throw_damage_at(_flight_speed, is_critical)
+	if dmg <= 0.0:
+		return
+	var dir := linear_velocity.normalized() if linear_velocity.length() > 1.0 else Vector2(_target_facing, 0.0)
+	if not health.take_damage(dmg, thrower, dir, is_critical):
+		return
+	if body.has_method("apply_knockback") and _data:
+		body.apply_knockback(dir * _data.knockback * THROW_KNOCKBACK_SHARE)
+	_lose_durability(1)
+
+
+func _health_of(body) -> Node:
+	if not is_instance_valid(body) or not body is Node:
+		return null
+	return body.get_node_or_null("Components/Health")
 
 
 func pick_up(holder: RigidBody2D, socket: Node2D) -> void:
@@ -242,11 +404,12 @@ func _get_aim_direction() -> Vector2:
 	return Vector2(_target_facing, 0.0)
 
 
-## Called when the weapon body physically contacts another body. No weapon
-## damages through it today (melee uses its HitBox, only while swinging);
-## it is the hook for thrown-weapon damage.
-func _on_body_entered(_body: Node) -> void:
-	pass
+## Called when the weapon body physically contacts another body. Only a
+## THROWN weapon damages through it (melee uses its HitBox, only while
+## swinging; a held weapon's shove deals nothing).
+func _on_body_entered(body: Node) -> void:
+	if _thrown:
+		_thrown_hit(body)
 
 
 func _physics_process(_delta: float) -> void:
@@ -330,7 +493,15 @@ func _lose_durability(amount: int) -> void:
 
 
 func _break_weapon() -> void:
-	# Placeholder break feedback.
+	# Shatter + break sound before anything moves: the effect copies the
+	# sprite where it is now, and this node frees at the end of the frame.
+	var holder = _holder if _held and is_instance_valid(_holder) else null
+	if HitFeel:
+		HitFeel.on_weapon_break(self, holder)
+	if AudioManager:
+		# A free weapon breaking has no AI to blame: play it full volume.
+		var involves_player: bool = holder == null or ("is_player" in holder and bool(holder.is_player))
+		AudioManager.play_weapon_break(involves_player)
 	if _holder:
 		var holder_weapon := _holder.get_node_or_null("WeaponHolder")
 		if holder_weapon:

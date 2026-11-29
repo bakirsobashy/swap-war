@@ -23,6 +23,7 @@ const KillChip := preload("res://Scripts/FX/KillChip.gd")
 const PaintRing := preload("res://Scripts/FX/PaintRing.gd")
 const SwapVignette := preload("res://Scripts/FX/SwapVignette.gd")
 const SwingTrail := preload("res://Scripts/FX/SwingTrail.gd")
+const Shatter := preload("res://Scripts/FX/Shatter.gd")
 
 const TUNING: Dictionary = {
 	# Hit-stop: REAL milliseconds spent at hitstop_scale.
@@ -126,6 +127,27 @@ const TUNING: Dictionary = {
 	"hazard_flash_seconds": 0.15,
 	# Spark points stay this far inside the hazard's ends.
 	"spark_edge_inset": 4.0,
+	# Weapon break (WeaponBase._break_weapon → on_weapon_break): the sprite
+	# cut into shards that fly apart, a flash-star where it broke, a few
+	# grey-paper puffs, and a camera kick when it was the player's weapon.
+	"break_shards": 4,
+	"break_seconds": 0.7,
+	"break_star_radius": 26.0,
+	"break_star_seconds": 0.09,
+	"break_poof": 6,
+	# Shards inherit this share of the weapon's own velocity.
+	"break_inherit": 0.4,
+	"shake_player_break": 0.2,
+	# Hats (Phase 6.1.2): a kill knocks the victim's hat off — it tumbles
+	# away along the blow (this many px/s of push on top of Shatter's pop).
+	"hat_fly_seconds": 0.9,
+	"hat_fly_push": 140.0,
+	# Bow (plan B2): the "full draw" glint at the arrow tip.
+	"full_draw_glint_size": 13.0,
+	"full_draw_glint_seconds": 0.3,
+	# Hammer smash (plan B4): the ground dust burst and the player's kick.
+	"smash_dust_per_side": 9,
+	"shake_smash": 0.35,
 }
 
 ## Master switch for everything here (pops, stains, shake, hit-stop).
@@ -226,6 +248,7 @@ func on_kill(victim: Node2D, killer, dir: Vector2, color: Color, off_map: bool) 
 	if effects:
 		ImpactFX.death_pop(effects, victim)
 		ImpactFX.kill_burst(effects, victim.global_position, spray, color)
+		_hat_fly_off(effects, victim, spray)
 	var stains := scene.get_node_or_null("Stains")
 	if stains and stains.has_method("add_stain"):
 		stains.add_stain(victim.global_position + spray * float(TUNING["stain_offset"]), color, spray)
@@ -382,6 +405,29 @@ func on_weapon_pickup(weapon: Node2D, holder: Node) -> void:
 	PaintRing.spawn(effects, weapon, color, float(TUNING["pickup_ring_from"]), float(TUNING["pickup_ring_to"]),
 			float(TUNING["pickup_ring_width"]), float(TUNING["pickup_ring_seconds"]))
 
+## A weapon wore out (WeaponBase._break_weapon, just before it frees
+## itself): its sprite shatters into shards that fly apart, a flash-star
+## marks the break, a few paper puffs, and the camera kicks if the player
+## was holding it. `holder` may be null (it can break lying free).
+func on_weapon_break(weapon: Node2D, holder) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var sprite := weapon.get_node_or_null("Visuals/Sprite2D") as Sprite2D
+	var center := weapon.global_position
+	if sprite:
+		center = sprite.global_transform * sprite.get_rect().get_center()
+		var push := Vector2.ZERO
+		if weapon is RigidBody2D:
+			push = (weapon as RigidBody2D).linear_velocity * float(TUNING["break_inherit"])
+		Shatter.spawn(effects, sprite, int(TUNING["break_shards"]), float(TUNING["break_seconds"]), push)
+	ImpactFX.impact_star(effects, center, float(TUNING["break_star_radius"]), float(TUNING["break_star_seconds"]))
+	ImpactFX.poof(effects, center, int(TUNING["break_poof"]))
+	if _is_player(holder):
+		shake(TUNING["shake_player_break"])
+
 ## A twinkle on a random point of a pickable weapon's sprite.
 func on_weapon_glint(weapon: Node2D) -> void:
 	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
@@ -440,6 +486,35 @@ func _hazard_at(pos: Vector2) -> Node2D:
 func next_glint_delay() -> float:
 	return randf_range(float(TUNING["glint_min"]), float(TUNING["glint_max"]))
 
+## The Hammer's smash hit the ground at `pos`: a big dust burst both ways
+## along it, and a camera kick when the player swung it.
+func on_smash(_weapon: Node2D, pos: Vector2, holder) -> void:
+	if not enabled:
+		return
+	var effects := _effects_for(_weapon)
+	if effects:
+		ImpactFX.dust(effects, pos, 1.0, int(TUNING["smash_dust_per_side"]))
+	if _is_player(holder):
+		shake(TUNING["shake_smash"])
+
+## A charged weapon reached full draw (the Bow): a glint at the arrow tip —
+## "let go now".
+func on_full_draw(weapon: Node2D) -> void:
+	if not enabled or not is_instance_valid(weapon) or not weapon.is_inside_tree():
+		return
+	var effects := _effects_for(weapon)
+	if effects == null:
+		return
+	var muzzle := weapon.get_node_or_null("Visuals/Muzzle") as Node2D
+	var pos := muzzle.global_position if muzzle else weapon.global_position
+	ImpactFX.glint(effects, pos, float(TUNING["full_draw_glint_size"]), float(TUNING["full_draw_glint_seconds"]))
+
+## A thrown weapon: the swing-trail ribbon follows its spinning tip for as
+## long as the throw is live (SwingTrail samples while is_thrown()), edged in
+## the thrower's colour — who threw it at you reads from the colour.
+func on_throw(weapon: Node2D, thrower: Node) -> void:
+	on_swing(weapon, thrower)
+
 func _effects_for(node: Node) -> Node:
 	if node == null or not node.is_inside_tree():
 		return null
@@ -448,6 +523,18 @@ func _effects_for(node: Node) -> Node:
 
 func _feet(actor: Node2D) -> Vector2:
 	return actor.global_position + Vector2(0.0, float(TUNING["feet_offset"]))
+
+## A kill knocks the victim's hat off: a copy tumbles away along the blow
+## (Shatter with one piece) while the fighter itself is hidden; the real hat
+## comes back with the respawn.
+func _hat_fly_off(effects: Node, victim: Node2D, spray: Vector2) -> void:
+	var body := victim.get_node_or_null("VisualBody")
+	if body == null or not body.has_method("get_hat_sprite"):
+		return
+	var hat: Sprite2D = body.get_hat_sprite()
+	if hat == null or not hat.is_visible_in_tree():
+		return
+	Shatter.spawn(effects, hat, 1, float(TUNING["hat_fly_seconds"]), spray * float(TUNING["hat_fly_push"]))
 
 ## Freeze the game for `ms` real milliseconds. Overlapping freezes extend to
 ## the latest end, never add up.

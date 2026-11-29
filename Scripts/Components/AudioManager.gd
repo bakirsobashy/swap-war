@@ -53,6 +53,19 @@ const LIBRARY := {
 	&"pickup": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 10.0, "pitch": 0.1},
 	&"drop": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
 			"impactMetal_light_003", "impactMetal_light_004"], "gain_db": -2.0, "pitch": 0.1},
+	# Bow (plan B2): the draw is the blade-draw scrape pitched way down (a
+	# creaking string); the release is the blade whoosh pitched up (a twang).
+	&"bow_draw": {"clips": ["drawKnife2", "drawKnife3"], "gain_db": 4.0, "pitch": 0.04, "pitch_base": 0.6},
+	&"bow_release": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 2.0, "pitch": 0.06, "pitch_base": 1.4},
+	# Hammer smash (plan B4): the heavy punch pitched way down (a ground slam).
+	&"smash": {"clips": ["impactPunch_heavy_000", "impactPunch_heavy_001", "impactPunch_heavy_002",
+			"impactPunch_heavy_003", "impactPunch_heavy_004"], "gain_db": 4.0, "pitch": 0.05, "pitch_base": 0.55},
+	# A throw: the blade whoosh, pitched down (a heavier, slower swish).
+	&"throw": {"clips": ["knifeSlice", "knifeSlice2"], "gain_db": 1.0, "pitch": 0.06, "pitch_base": 0.8},
+	# A weapon wearing out: the metal clank pitched down and louder than a
+	# drop, so it reads as a snap, not a clatter.
+	&"weapon_break": {"clips": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002",
+			"impactMetal_light_003", "impactMetal_light_004"], "gain_db": 3.0, "pitch": 0.05, "pitch_base": 0.7},
 }
 
 ## event -> Array[AudioStream] (the library clips, loaded once).
@@ -229,6 +242,25 @@ func play_pickup() -> void:
 
 func play_drop() -> void:
 	_play_event(&"drop", drop_sound)
+
+## The Hammer's smash hits the ground.
+func play_smash() -> void:
+	_play_event(&"smash", null)
+
+## The Bow starts a draw / looses an arrow.
+func play_bow_draw() -> void:
+	_play_event(&"bow_draw", null)
+
+func play_bow_release() -> void:
+	_play_event(&"bow_release", null)
+
+## A weapon thrown (Drop_Weapon).
+func play_throw() -> void:
+	_play_event(&"throw", null)
+
+## A weapon wore out and shattered. AI-only breaks play AI_HIT_GAIN_DB quieter.
+func play_weapon_break(involves_player: bool = true) -> void:
+	_play_event(&"weapon_break", null, 0.0 if involves_player else AI_HIT_GAIN_DB)
 
 func play_ui_click() -> void:
 	play_sfx(ui_click_sound, 0.0)

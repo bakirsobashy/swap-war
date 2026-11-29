@@ -106,6 +106,25 @@ func _try_pickup_nearby() -> void:
 		_equip_weapon(best)
 
 
+## Throw the held weapon along the actor's aim (the Drop_Weapon input —
+## players' E / DROP button, the AI's wants_throw). drop_weapon stays the
+## gentle release for deaths, breaks and despawns.
+func throw_weapon() -> void:
+	if current_weapon == null:
+		return
+	var weapon := current_weapon
+	var aim: Vector2 = _actor.aim_direction if "aim_direction" in _actor else Vector2(_get_actor_facing(), 0.0)
+	weapon.throw(aim)
+	current_weapon = null
+	if AudioManager:
+		AudioManager.play_throw()
+	if HitFeel:
+		HitFeel.on_throw(weapon, _actor)
+	_update_unarmed_hand_position(_get_actor_facing())
+	# Same as a drop: grab a different weapon already lying at our feet.
+	_try_pickup_nearby()
+
+
 func drop_weapon(auto_pickup := true) -> void:
 	if current_weapon == null:
 		return

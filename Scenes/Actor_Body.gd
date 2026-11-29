@@ -11,6 +11,7 @@ extends Node2D
 ## run on scaled time, so the hit-stop holds the pose.
 
 const FLASH_SHADER := preload("res://Assets/Shaders/hit_flash.gdshader")
+const Hats := preload("res://Scripts/Components/Hats.gd")
 
 ## Full-white hold, then the fade back to the texture (scaled seconds).
 const FLASH_HOLD_SECONDS := 0.03
@@ -39,6 +40,11 @@ var _flash_left: float = 0.0
 var _punch_left: float = 0.0
 var _kick: Vector2 = Vector2.ZERO
 var _squash: Vector2 = Vector2.ONE
+## The fighter's hat (Hats.gd id, -1 = none) and its sprite, a sibling drawn
+## after the body: it leans, squashes and hit-flashes with it (same flash
+## material) and mirrors with the body's facing.
+var _hat_id: int = -1
+var _hat: Sprite2D = null
 
 func _ready() -> void:
 	_lag_offset = position
@@ -53,6 +59,37 @@ func _physics_process(delta: float) -> void:
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	_punch_left = maxf(_punch_left - delta, 0.0)
 	_apply_reaction()
+	if _hat and _sprite:
+		_hat.flip_h = _sprite.flip_h
+
+## Put hat `id` on the fighter (-1 takes it off). ArenaManager deals one per
+## fighter at spawn and keeps it through respawns, swaps and Play Again.
+func set_hat(id: int) -> void:
+	_hat_id = id if Hats.is_valid(id) else -1
+	if _hat_id < 0:
+		if _hat:
+			_hat.queue_free()
+			_hat = null
+		return
+	if _hat == null:
+		_hat = Sprite2D.new()
+		_hat.name = "Hat"
+		add_child(_hat)
+	_hat.texture = Hats.texture(_hat_id)
+	_hat.scale = Vector2.ONE * Hats.SCALE
+	_hat.position = Vector2(0.0, Hats.y_offset(_hat_id))
+	_hat.material = _flash_material
+	if _sprite:
+		_hat.flip_h = _sprite.flip_h
+
+func get_hat_id() -> int:
+	return _hat_id
+
+func get_hat_sprite() -> Sprite2D:
+	return _hat
+
+func get_hat_texture() -> Texture2D:
+	return Hats.texture(_hat_id)
 
 ## White flash: full white for FLASH_HOLD_SECONDS, then fades out.
 func flash() -> void:
