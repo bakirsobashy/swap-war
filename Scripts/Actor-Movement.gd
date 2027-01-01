@@ -138,7 +138,14 @@ func _check_grounded_by_contacts(state: PhysicsDirectBodyState2D) -> bool:
 func is_grounded() -> bool:
 	return _is_grounded
 
+## Nobody moves, jumps or attacks before "GO!" (players and AIs share these
+## input getters, so one gate holds both). Aim and facing stay live.
+func _is_held_for_countdown() -> bool:
+	return ArenaManager != null and ArenaManager.is_countdown()
+
 func _get_move_input() -> float:
+	if _is_held_for_countdown():
+		return 0.0
 	if is_player:
 		return Input.get_axis("Move_Left", "Move_Right")
 	if _ai_controller and "move_direction" in _ai_controller:
@@ -146,6 +153,8 @@ func _get_move_input() -> float:
 	return 0.0
 
 func _get_jump_input() -> bool:
+	if _is_held_for_countdown():
+		return false
 	if is_player:
 		return Input.is_action_just_pressed("Jump")
 	if _ai_controller and "wants_jump" in _ai_controller:
@@ -153,6 +162,8 @@ func _get_jump_input() -> bool:
 	return false
 
 func _wants_drop_through() -> bool:
+	if _is_held_for_countdown():
+		return false
 	if is_player:
 		return Input.is_action_pressed("Move_Down")
 	if _ai_controller and "wants_drop" in _ai_controller:
@@ -387,7 +398,9 @@ func _get_target_aim() -> Vector2:
 		# so returning the current facing froze it (phones faced right forever).
 		# Moving the real mouse hands aim straight back to the cursor.
 		if _is_stick_input_recent():
-			var move_x := _get_move_input()
+			# The raw axis: _get_move_input() is silent until "GO!", and turning
+			# around isn't moving.
+			var move_x: float = Input.get_axis("Move_Left", "Move_Right")
 			if move_x != 0.0:
 				return Vector2(signf(move_x), 0.0)
 			return Vector2(facing_direction, 0.0)
@@ -436,7 +449,7 @@ func _apply_jump(state: PhysicsDirectBodyState2D) -> void:
 		_air_fall_speed = 0.0
 
 func _update_attack() -> void:
-	if not _weapon_holder:
+	if not _weapon_holder or _is_held_for_countdown():
 		return
 	if not _weapon_holder.is_holding_weapon():
 		return

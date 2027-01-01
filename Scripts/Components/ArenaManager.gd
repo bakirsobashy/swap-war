@@ -55,6 +55,12 @@ func _on_scene_changed() -> void:
 		_sudden_death = false
 		_spawned_actors.clear()
 
+## True from the arena's spawn until "GO!". Actor-Movement holds every fighter's
+## move, jump and attack input meanwhile, and the AIs don't plan: the 3-2-1
+## used to be a head start (an AI covered 490 px in it).
+func is_countdown() -> bool:
+	return _state == MatchState.PREPARE
+
 ## True once the round is decided (post-round screen up). Health uses it to
 ## skip a pending respawn so the last victim doesn't pop back behind the menu.
 func is_match_over() -> bool:
