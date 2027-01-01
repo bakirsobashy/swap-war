@@ -43,7 +43,8 @@ var _kick: Vector2 = Vector2.ZERO
 var _squash: Vector2 = Vector2.ONE
 ## The fighter's hat (Hats.gd id, -1 = none) and its sprite, a sibling drawn
 ## after the body: it leans, squashes and hit-flashes with it (same flash
-## material) and mirrors with the body's facing.
+## material), mirrors with the body's facing and blinks with it during
+## respawn protection.
 var _hat_id: int = -1
 var _hat: Sprite2D = null
 ## The team symbol on the belly (TeamBadge.gd, colour-blind support): a child
@@ -68,6 +69,9 @@ func _physics_process(delta: float) -> void:
 	_apply_reaction()
 	if _hat and _sprite:
 		_hat.flip_h = _sprite.flip_h
+		# Health's respawn-protection flicker fades the body sprite; the hat
+		# is its sibling, so it has to be told.
+		_hat.modulate.a = _sprite.modulate.a
 
 ## Put hat `id` on the fighter (-1 takes it off). ArenaManager deals one per
 ## fighter at spawn and keeps it through respawns, swaps and Play Again.

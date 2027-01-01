@@ -88,15 +88,15 @@ func _probe_pit(baker) -> void:
 	print("\n=== A* routes: ArenaPit ===")
 	var inst = await _instantiate("res://Scenes/Arenas/ArenaPit.tscn")
 	var graph = baker.bake(inst)
-	var fw = _find_platform(graph, -668.0, 128.0, 128.0, "solid")
+	var fw = _find_platform(graph, -768.0, 128.0, 128.0, "solid")
 	var ra = _find_platform(graph, 128.0, 192.0, 64.0, "one_way")
 	var rb = _find_platform(graph, 64.0, 128.0, 0.0, "one_way")
 	var lip = _find_platform(graph, 0.0, 64.0, -64.0, "one_way")
 	var top = _find_platform(graph, -320.0, 0.0, -64.0, "solid")
 	var fm = _find_platform(graph, 192.0, 576.0, 128.0, "solid")
 	var block = _find_platform(graph, 576.0, 640.0, 64.0, "solid")
-	var fe = _find_platform(graph, 640.0, 668.0, 128.0, "solid")
-	var ledge_w = _find_platform(graph, -668.0, -640.0, -384.0, "solid")
+	var fe = _find_platform(graph, 640.0, 832.0, 128.0, "solid")
+	var ledge_w = _find_platform(graph, -832.0, -640.0, -384.0, "solid")
 	if fw == null or ra == null or rb == null or lip == null or top == null \
 			or fm == null or block == null or fe == null or ledge_w == null:
 		_check(false, "Pit: key platforms missing (arena layout changed?)")
@@ -195,7 +195,7 @@ func _probe_hazards(baker) -> void:
 	var inst = await _instantiate("res://Scenes/Arenas/ArenaHazards.tscn")
 	var graph = baker.bake(inst)
 	# The strip is baked in by NavBaker's group scan — no graph-level add here.
-	var fe = _find_platform(graph, 640.0, 668.0, 128.0, "solid")
+	var fe = _find_platform(graph, 640.0, 832.0, 128.0, "solid")
 	var block = _find_platform(graph, 576.0, 640.0, 64.0, "solid")
 	var mid_east = _find_platform(graph, 352.0, 576.0, 128.0, "solid")
 	var strip = _find_platform(graph, 288.0, 352.0, 128.0, "solid")

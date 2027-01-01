@@ -2,7 +2,7 @@
 
 A 2D physics brawler where the teams re-shuffle every 10 seconds, so the bot fighting beside you can be chasing you a moment later. You play against up to three AI fighters that find their way around the arena, pick up weapons, jump over spikes and run away when they're hurt. Made in Godot 4.7 with GDScript; it started as a Brackeys Game Jam entry and grew into a full game for the web and Android.
 
-**[Play it in your browser](https://bakirsobashy.github.io/swap-war/)** · keyboard and mouse, or touch on a phone
+**[Play it in your browser](https://bakirsobashy.github.io/swap-war/)** · keyboard and mouse, a gamepad, or touch on a phone
 
 [![CI](https://github.com/bakirsobashy/swap-war/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bakirsobashy/swap-war/actions/workflows/ci.yml)
 [![Deploy](https://github.com/bakirsobashy/swap-war/actions/workflows/deploy-web.yml/badge.svg?branch=main)](https://github.com/bakirsobashy/swap-war/actions/workflows/deploy-web.yml)
@@ -14,9 +14,9 @@ _The timer turns into the colour you're about to become two seconds before the s
 ## How it plays
 
 - **Teams swap every 10 seconds.** Same colour means ally, different colour means enemy. Kills only count against enemies, so the swap can turn a winning fight into a losing one.
-- **Weapons drop from the sky.** Three melee weapons (sword, spear, fork) and two guns (pistol, rifle), each with its own damage, knockback and durability. Fighters spawn unarmed and pick weapons up by walking over them.
+- **Weapons drop from the sky.** Nine melee weapons (sword, longsword, dagger, spear, fork, pole, axe, throwing axe, hammer) and four ranged ones (bow, staff, pistol, rifle), each with its own damage, knockback and durability. Fighters spawn unarmed, pick weapons up by walking over them and can throw the one they hold. You choose which weapons drop before the match.
 - **Matches:** 1 to 3 bots, first to a score or most kills before the clock runs out, on three arenas, one of them with a spike strip.
-- **Controls:** A/D to move, Space or W to jump, S to drop through a ledge, left mouse button to attack, E to drop your weapon, Esc to pause. On a phone: two sticks (move and aim) and buttons you can move and resize in Settings, plus an optional auto-attack.
+- **Controls:** A/D to move, Space or W to jump, S to drop through a ledge, mouse to aim, left mouse button to attack, E to throw your weapon, Esc to pause. On a gamepad: left stick to move, right stick to aim, A to jump, RT or X to attack, RB or Y to throw, Start to pause. On a phone: two sticks (move and aim) and buttons you can move and resize in Settings, plus an optional auto-attack.
 
 <img src="docs/images/menu.png" alt="The main menu, drawn in a hand-drawn notebook style: PLAY, HOW TO PLAY, SETTINGS, QUIT" width="560">
 
@@ -29,8 +29,8 @@ _The timer turns into the colour you're about to become two seconds before the s
   _The graph for the spike arena. Green: solid floor. Purple: one-way slopes. Red: the spike strip. Yellow: jumps. Pink: drops._
 
 - **A state machine for decisions.** Six states (idle, patrol, seek weapon, approach, attack, retreat) decide what each bot wants, and a route executor carries it out edge by edge, with a fallback ladder when a bot gets stuck: micro-jump, replan, then mark the failed edge as blocked for a few seconds. Guns only fire when two parallel rays reach the target and the barrel has actually turned toward it. Moves that bypass the route are checked first, so a bot never runs off a deadly ledge or into spikes.
-- **Physics-driven fighters.** Each fighter is a `RigidBody2D` moved with forces and impulses, never by setting its velocity, so hits knock bodies around naturally. Held weapons deal damage when they touch an enemy, and knockback comes from the weapon's speed at impact.
-- **Tested headless.** 14 probe scripts run the real game without a window: they bake every arena's graph, plan routes, play out live AI fights, check hazard damage, the touch sticks, the HUD layout at three screen sizes, the menus, and replay the bugs reproduced in an October 2026 audit, so a fixed one can't come back. They run on every push and pull request on GitHub Actions.
+- **Physics-driven fighters.** Each fighter is a `RigidBody2D` moved with forces and impulses, never by setting its velocity, so hits knock bodies around naturally. Melee weapons deal damage only while they're being swung, once per enemy per swing, and knockback comes from the weapon's speed at impact.
+- **Tested headless.** 33 probe scripts run the real game without a window: they bake every arena's graph, plan routes, play out live AI fights, check every weapon, hazard damage, the arenas' walls and weapon drops, touch and gamepad input, the HUD layout at three screen sizes, the menus, and replay the bugs reproduced in an October 2026 audit, so a fixed one can't come back. They run on every push and pull request on GitHub Actions.
 - **Shipped to the web on every push.** A second workflow exports the web build with Godot's export templates and deploys it to GitHub Pages. An Android export preset builds the same game for phones.
 
 ## How it's built

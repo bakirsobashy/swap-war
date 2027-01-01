@@ -193,7 +193,7 @@ func _probe_all(baker) -> void:
 	await physics_frame
 	_check(not graph.point_in_hazard(Vector2(-400.0, 120.0)),
 			"runtime: rect removed from the graph on free")
-	_check(_find_platform(graph, -668.0, 128.0, 128.0, "solid") != null,
+	_check(_find_platform(graph, -768.0, 128.0, 128.0, "solid") != null,
 			"runtime: FloorWest rejoined after removal")
 
 	inst.queue_free()

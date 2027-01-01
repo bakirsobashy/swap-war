@@ -150,6 +150,11 @@ func _physics_process(delta: float) -> void:
 	if not is_ai or not actor:
 		return
 
+	# Before "GO!" the actor is held (Actor-Movement), so don't plan either:
+	# the executor would read three seconds of standing still as being stuck.
+	if ArenaManager and ArenaManager.is_countdown():
+		return
+
 	# Detect respawn: Health disables process_mode on death and restores it later.
 	if _was_dead and actor.process_mode != Node.PROCESS_MODE_DISABLED:
 		_was_dead = false

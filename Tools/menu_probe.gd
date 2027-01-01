@@ -279,6 +279,9 @@ func _post_round_checks() -> void:
 			"winner row starred, others ranked")
 	_check(board.get_child_count() == 5, "notebook-line separators between rows (rows rebuilt, not appended)")
 	_check(post.get_node("%Title").text == "BRAVO WINS!", "winner title")
+	b.name = "YOU"
+	post.show_post_round(b, {a: 2, b: 9, c: 5}, "Score Target")
+	_check(post.get_node("%Title").text == "YOU WIN!", "the player's title is YOU WIN!, not YOU WINS!")
 
 	# 8. Back on the end screen goes to the main menu
 	post.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)

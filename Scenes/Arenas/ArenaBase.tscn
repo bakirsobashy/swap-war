@@ -6,19 +6,17 @@
 [ext_resource type="Script" uid="uid://c5cq7n7g52pjj" path="res://Scripts/Components/KillZone.gd" id="10_killzone"]
 [ext_resource type="Script" path="res://Scripts/Arena/ArenaCamera.gd" id="11_camera"]
 [ext_resource type="Script" path="res://Scripts/FX/StainLayer.gd" id="12_stains"]
+[ext_resource type="Texture2D" uid="uid://cg3cbaffdr0j5" path="res://Assets/ui/PNG/backgrounds/IMG_0882.PNG" id="13_paper"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_ra5jo"]
 texture = ExtResource("1_lq7nq")
 texture_region_size = Vector2i(64, 64)
 0:0/size_in_atlas = Vector2i(2, 1)
 0:0/0 = 0
-0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
 0:1/size_in_atlas = Vector2i(2, 1)
 0:1/0 = 0
-0:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
 0:2/size_in_atlas = Vector2i(2, 1)
 0:2/0 = 0
-0:2/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
 0:3/0 = 0
 0:3/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
 0:4/0 = 0
@@ -180,6 +178,15 @@ size = Vector2(1600, 64)
 size = Vector2(2000, 200)
 
 [node name="ArenaBase" type="Node2D"]
+
+[node name="Background" type="Sprite2D" parent="."]
+editor_description = "Tiled paper, far bigger than any screen shape shows, so no arena ever has bare edges."
+modulate = Color(0.87243545, 0.8724354, 0.87243533, 1)
+z_index = -2
+texture_repeat = 3
+texture = ExtResource("13_paper")
+region_enabled = true
+region_rect = Rect2(0, 0, 6400, 4800)
 
 [node name="World" type="Node2D" parent="."]
 

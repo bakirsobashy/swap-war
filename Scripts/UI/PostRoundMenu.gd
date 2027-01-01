@@ -38,7 +38,7 @@ func show_post_round(winner: Node, scores: Dictionary, win_reason: String) -> vo
 	get_tree().paused = true
 
 	if winner:
-		title_label.text = "%s WINS!" % winner.name.to_upper()
+		title_label.text = ArenaManager.win_title(String(winner.name))
 	else:
 		title_label.text = "DRAW!"
 	reason_label.text = REASON_TEXT.get(win_reason, win_reason)

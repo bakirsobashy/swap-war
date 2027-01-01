@@ -143,12 +143,12 @@ func record_attacker(attacker: Node) -> void:
 	if not attacker:
 		return
 	last_attacker = attacker
-	last_attacker_time = Time.get_ticks_msec() / 1000.0
+	last_attacker_time = MatchClock.now_msec() / 1000.0
 
 func get_last_attacker() -> Node:
 	if not last_attacker:
 		return null
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := MatchClock.now_msec() / 1000.0
 	if now - last_attacker_time > ATTRIBUTION_WINDOW:
 		return null
 	return last_attacker

@@ -19,6 +19,7 @@ config/icon="res://Assets/icon/icon_512.png"
 
 [autoload]
 
+MatchClock="*res://Scripts/Components/MatchClock.gd"
 TeamManager="*res://Scripts/Components/TeamManager.gd"
 ScoreManager="*res://Scripts/Components/ScoreManager.gd"
 ArenaManager="*res://Scripts/Components/ArenaManager.gd"

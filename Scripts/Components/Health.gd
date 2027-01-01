@@ -2,6 +2,8 @@ class_name Health
 extends Node
 
 const FloatingNumberScene := preload("res://Scenes/UI/FloatingNumber.tscn")
+## Seconds of play between a death and the respawn.
+const RESPAWN_SECONDS := 1.5
 
 @export var max_health: float = 100.0
 @export var invulnerability_duration: float = 1.5
@@ -127,9 +129,11 @@ func die(off_map: bool = false) -> void:
 	if holder and holder.current_weapon:
 		holder.drop_weapon(false)  # No auto-pickup: the actor is dead.
 
-	await _actor.get_tree().create_timer(1.5).timeout
-	# The respawn timer runs while paused: if this death ended the round, stay
-	# down instead of popping back at a spawn point behind the post-round menu.
+	# process_always off: the wait stops with the pause, or a fighter killed
+	# just before it came back to life behind the menu.
+	await _actor.get_tree().create_timer(RESPAWN_SECONDS, false).timeout
+	# If this death ended the round, stay down instead of popping back at a
+	# spawn point behind the post-round menu.
 	if ArenaManager and ArenaManager.has_method("is_match_over") and ArenaManager.is_match_over():
 		return
 	_respawn()

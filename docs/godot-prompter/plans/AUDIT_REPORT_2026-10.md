@@ -71,7 +71,7 @@ Also fixed: the AI-count slider could show "AI Count: 0" (min is now 1); the hel
 7. **Swaps are hard to read.** The timer digits change to a random team colour every second; add a clear "SWAP!" cue. The AI gets a 0.35 s reaction delay after a swap; the player gets nothing.
 8. **Missing feedback:** crits look like normal hits, no kill feed, no deaths or team colours on the end screen, no screenshake or freeze frame.
 9. **Static camera.** The planned 62×62-tile arenas (~3,800 px) need a follow or fit-all camera.
-10. **Deadly floors look safe.** Flat's pit floor uses the normal ground tile but kills on touch; decorative clouds have collision.
+10. ✅ *Fixed 2027-01-02: spikes mark the floor, clouds have no collision (`bug-fixes-2027-01.md`, guarded by `Tools/arena_probe.gd`).* **Deadly floors look safe.** Flat's pit floor uses the normal ground tile but kills on touch; decorative clouds have collision.
 11. **Attack is mouse-only:** no keyboard attack key, no gamepad.
 
 ## 4. Tech debt and release blockers

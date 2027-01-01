@@ -18,7 +18,7 @@ var _held: bool = false
 var _socket: Node2D = null
 var _target_facing: float = 1.0
 
-## Earliest time (msec) the weapon may be picked up again. Stamped on drop so a
+## Earliest time (MatchClock msec) the weapon may be picked up again. Stamped on drop so a
 ## freshly dropped weapon is not instantly re-grabbed while it is still inside
 ## the dropper's PickupArea.
 var _pickup_allowed_at_msec: int = 0
@@ -186,7 +186,7 @@ func get_attack_range() -> float:
 
 
 func can_be_picked_up() -> bool:
-	return not _held and not _thrown and Time.get_ticks_msec() >= _pickup_allowed_at_msec
+	return not _held and not _thrown and MatchClock.now_msec() >= _pickup_allowed_at_msec
 
 
 ## Mid-throw (can hurt whoever it hits).
@@ -216,10 +216,10 @@ func throw(aim: Vector2) -> void:
 	_held = false
 	_holder = null
 	_socket = null
-	_pickup_allowed_at_msec = Time.get_ticks_msec() + int(PICKUP_DELAY_SEC * 1000.0)
+	_pickup_allowed_at_msec = MatchClock.now_msec() + int(PICKUP_DELAY_SEC * 1000.0)
 	_thrown = true
 	_thrown_by = thrower
-	_thrown_until_msec = Time.get_ticks_msec() + int(THROW_MAX_SECONDS * 1000.0)
+	_thrown_until_msec = MatchClock.now_msec() + int(THROW_MAX_SECONDS * 1000.0)
 	_flight_speed = velocity.length()
 	scale = Vector2.ONE
 	gravity_scale = 1.0
@@ -250,9 +250,9 @@ func _track_throw(state: PhysicsDirectBodyState2D) -> void:
 				return
 	# The launch velocity lands via a deferred call: give the first steps a
 	# grace before "slowed down" can end the throw.
-	var since := Time.get_ticks_msec() - (_thrown_until_msec - int(THROW_MAX_SECONDS * 1000.0))
+	var since := MatchClock.now_msec() - (_thrown_until_msec - int(THROW_MAX_SECONDS * 1000.0))
 	if (since > THROW_GRACE_MSEC and speed < THROW_MIN_DAMAGE_SPEED * 0.5) \
-			or Time.get_ticks_msec() >= _thrown_until_msec:
+			or MatchClock.now_msec() >= _thrown_until_msec:
 		call_deferred("_end_throw")
 
 
@@ -311,7 +311,7 @@ func _health_of(body) -> Node:
 
 
 func pick_up(holder: RigidBody2D, socket: Node2D) -> void:
-	if _held or Time.get_ticks_msec() < _pickup_allowed_at_msec:
+	if _held or MatchClock.now_msec() < _pickup_allowed_at_msec:
 		return
 
 	_held = true
@@ -343,7 +343,7 @@ func drop() -> void:
 	_socket = null
 	# Nobody (including the dropper) may re-pick this weapon until the delay
 	# passes — it is still inside the dropper's PickupArea at this moment.
-	_pickup_allowed_at_msec = Time.get_ticks_msec() + int(PICKUP_DELAY_SEC * 1000.0)
+	_pickup_allowed_at_msec = MatchClock.now_msec() + int(PICKUP_DELAY_SEC * 1000.0)
 
 	# Reset to a neutral dropped appearance so it doesn't keep the held orientation/scale.
 	scale = Vector2.ONE
