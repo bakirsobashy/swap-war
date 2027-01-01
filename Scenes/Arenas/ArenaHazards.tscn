@@ -6,6 +6,9 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_spikes"]
 size = Vector2(64, 32)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_roof"]
+size = Vector2(1856, 64)
+
 [node name="ArenaHazards" unique_id=1660888452 instance=ExtResource("1_base")]
 
 [node name="TileMapLayer" parent="World" index="0"]
@@ -22,6 +25,16 @@ position = Vector2(140, -80)
 
 [node name="SpawnD" parent="World/SpawnPoints" index="3"]
 position = Vector2(380, -80)
+
+[node name="LeftWall" parent="World/Boundaries" index="0"]
+position = Vector2(-864, 0)
+
+[node name="RightWall" parent="World/Boundaries" index="1"]
+position = Vector2(928, 0)
+
+[node name="TopWall" parent="World/Boundaries" index="2"]
+position = Vector2(32, -500)
+shape = SubResource("RectangleShape2D_roof")
 
 [node name="CollisionShape2D" parent="KillZone" index="0"]
 position = Vector2(0, 360)

@@ -178,14 +178,18 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 				"Flat: bounds clipped to inner wall faces +/-1052")
 
 	if label == "ArenaPit.tscn" or label == "ArenaHazards.tscn":
+		# The boundary walls sit on the painted ones (columns -14 and 14); they
+		# used to stop fighters at +/-668, over floor nobody could reach.
+		_check(absf(graph.bounds_min_x - (-832.0)) < 0.5 and absf(graph.bounds_max_x - 896.0) < 0.5,
+				"%s: bounds are the painted walls' inner faces [-832,896]" % label)
 		# Stair chain (same painted tiles in both arenas).
 		var top = _find_platform(graph, -320.0, 0.0, -64.0, "solid")
 		var lip = _find_platform(graph, 0.0, 64.0, -64.0, "one_way")
 		var ramp_b = _find_platform(graph, 64.0, 128.0, 0.0, "one_way")
 		var ramp_a = _find_platform(graph, 128.0, 192.0, 64.0, "one_way")
-		var floor_w = _find_platform(graph, -668.0, 128.0, 128.0, "solid")
+		var floor_w = _find_platform(graph, -768.0, 128.0, 128.0, "solid")
 		var block = _find_platform(graph, 576.0, 640.0, 64.0, "solid")
-		var floor_e = _find_platform(graph, 640.0, 668.0, 128.0, "solid")
+		var floor_e = _find_platform(graph, 640.0, 832.0, 128.0, "solid")
 		# Pit's mid floor is one platform; Hazards' is split at BAKE time by
 		# the scene-wired spike strip (NavBaker's hazards group scan) into
 		# mid_west / strip (hazardous) / mid_east. The chain asserts below use
@@ -201,13 +205,13 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 		_check(lip != null, "%s: one-way lip [0,64]@-64" % label)
 		_check(ramp_b != null, "%s: rampB [64,128]@0 one_way" % label)
 		_check(ramp_a != null, "%s: rampA [128,192]@64 one_way" % label)
-		_check(floor_w != null, "%s: FloorWest [-668,128]@128 (floor breaks at stairs)" % label)
+		_check(floor_w != null, "%s: FloorWest [-768,128]@128 (side hole to stairs)" % label)
 		_check(east_of_ramps != null, "%s: mid floor borders the ramps (%s)" % [label,
 				"split [192,288]" if is_haz else "FloorMid [192,576]"])
 		_check(east_of_block != null, "%s: mid floor borders RightBlock (%s)" % [label,
 				"split [352,576]" if is_haz else "FloorMid [192,576]"])
 		_check(block != null, "%s: RightBlock [576,640]@64" % label)
-		_check(floor_e != null, "%s: FloorEast [640,668]@128" % label)
+		_check(floor_e != null, "%s: FloorEast [640,832]@128 (block to side hole)" % label)
 		if is_haz:
 			_check(mid_west != null and mid_east != null,
 					"Hazards: FloorMid split at bake ([192,288] + [352,576])")
@@ -291,10 +295,10 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 		# them, and dropping off is the only way down. EastLedge->FloorEast is
 		# directly over it but physically blocked: the east column is the wall,
 		# the west column is RightBlock — the route goes via the block.
-		var ledge_w = _find_platform(graph, -668.0, -640.0, -384.0, "solid")
-		var ledge_e = _find_platform(graph, 640.0, 668.0, -384.0, "solid")
-		_check(ledge_w != null, "%s: WestLedge [-668,-640]@-384" % label)
-		_check(ledge_e != null, "%s: EastLedge [640,668]@-384" % label)
+		var ledge_w = _find_platform(graph, -832.0, -640.0, -384.0, "solid")
+		var ledge_e = _find_platform(graph, 640.0, 896.0, -384.0, "solid")
+		_check(ledge_w != null, "%s: WestLedge [-832,-640]@-384" % label)
+		_check(ledge_e != null, "%s: EastLedge [640,896]@-384" % label)
 		if ledge_w != null:
 			var w_in := false
 			for a in graph.edges_by_from.keys():
@@ -337,7 +341,7 @@ func _probe_overrides(baker) -> void:
 	var world = inst.get_node("World")
 
 	var g = baker.bake(inst)
-	var fw = _find_platform(g, -668.0, 128.0, 128.0, "solid")
+	var fw = _find_platform(g, -768.0, 128.0, 128.0, "solid")
 	var ra = _find_platform(g, 128.0, 192.0, 64.0, "one_way")
 	if fw == null or ra == null:
 		_check(false, "override: baseline platforms missing (FloorWest/rampA)")
@@ -358,7 +362,7 @@ func _probe_overrides(baker) -> void:
 	m1.set_meta("block", 8.0)
 	world.add_child(m1)
 	var g2 = baker.bake(inst)
-	var fw2 = _find_platform(g2, -668.0, 128.0, 128.0, "solid")
+	var fw2 = _find_platform(g2, -768.0, 128.0, 128.0, "solid")
 	var ra2 = _find_platform(g2, 128.0, 192.0, 64.0, "one_way")
 	var rb2 = _find_platform(g2, 64.0, 128.0, 0.0, "one_way")
 	var lip2 = _find_platform(g2, 0.0, 64.0, -64.0, "one_way")
@@ -375,7 +379,7 @@ func _probe_overrides(baker) -> void:
 	# typed block: only edges of that type are removed.
 	m1.set_meta("block_type", "jump_across")
 	var g3 = baker.bake(inst)
-	var fw3 = _find_platform(g3, -668.0, 128.0, 128.0, "solid")
+	var fw3 = _find_platform(g3, -768.0, 128.0, 128.0, "solid")
 	var ra3 = _find_platform(g3, 128.0, 192.0, 64.0, "one_way")
 	if fw3 == null or ra3 == null:
 		_check(false, "override: platforms missing after typed block")
@@ -398,7 +402,7 @@ func _probe_overrides(baker) -> void:
 	world.add_child(from_m)
 	world.add_child(to_m)
 	var g4 = baker.bake(inst)
-	var fw4 = _find_platform(g4, -668.0, 128.0, 128.0, "solid")
+	var fw4 = _find_platform(g4, -768.0, 128.0, 128.0, "solid")
 	var fm4 = _find_platform(g4, 352.0, 576.0, 128.0, "solid")
 	if fw4 == null or fm4 == null:
 		_check(false, "override: platforms missing after force_link markers")
@@ -462,14 +466,14 @@ func _probe_hazards(baker) -> void:
 	var rev0: int = g.revision
 	g.add_hazard_rect(Rect2(64.0, 96.0, 64.0, 32.0), 4.0)
 	_check(g.revision > rev0, "hazard: revision bumps on add")
-	var west_a = _find_platform(g, -668.0, 64.0, 128.0, "solid")
+	var west_a = _find_platform(g, -768.0, 64.0, 128.0, "solid")
 	var west_b = _find_platform(g, 64.0, 128.0, 128.0, "solid")
 	_check(west_a != null and west_b != null and bool(west_b.hazardous),
 			"hazard: second rect splits FloorWest ([64,128] hazardous)")
 	var rev1: int = g.revision
 	g.remove_hazard_rect(Rect2(64.0, 96.0, 64.0, 32.0))
 	_check(g.revision > rev1, "hazard: revision bumps on remove")
-	_check(_find_platform(g, -668.0, 128.0, 128.0, "solid") != null,
+	_check(_find_platform(g, -768.0, 128.0, 128.0, "solid") != null,
 			"hazard: FloorWest rejoined after remove")
 	_check(g.point_in_hazard(Vector2(320.0, 120.0)),
 			"hazard: scene strip survives the other rect's removal")
