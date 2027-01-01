@@ -19,16 +19,16 @@ position = Vector2(-553, -115)
 position = Vector2(444, -106)
 
 [node name="SpawnD" parent="World/SpawnPoints" index="3"]
-position = Vector2(840, -92)
+position = Vector2(690, -92)
 
 [node name="SkyLeft" parent="World/WeaponSpawnPoints" index="0"]
-position = Vector2(-613, -441)
+position = Vector2(-613, -190)
 
 [node name="SkyMid" parent="World/WeaponSpawnPoints" index="1"]
-position = Vector2(-2, -474)
+position = Vector2(-2, -190)
 
 [node name="SkyRight" parent="World/WeaponSpawnPoints" index="2"]
-position = Vector2(632, -443)
+position = Vector2(632, -190)
 
 [node name="LeftWall" parent="World/Boundaries" index="0"]
 position = Vector2(-1084, 0)
@@ -41,6 +41,7 @@ position = Vector2(0, -623)
 scale = Vector2(1.3199998, 1)
 
 [node name="FloorSpikes" type="TileMapLayer" parent="World" index="4"]
+editor_description = "Decoration only (collision off): shows that this floor kills. The KillZone does the killing."
 z_index = -1
 position = Vector2(0, 14)
 tile_map_data = PackedByteArray("AADi/wMAAQACAAgAAADj/wMAAQACAAgAAADk/wMAAQACAAgAAADl/wMAAQACAAgAAADm/wMAAQACAAgAAADn/wMAAQACAAgAAADo/wMAAQACAAgAAADp/wMAAQACAAgAAADq/wMAAQACAAgAAADr/wMAAQACAAgAAADs/wMAAQACAAgAAADt/wMAAQACAAgAAADu/wMAAQACAAgAAADv/wMAAQACAAgAAADw/wMAAQACAAgAAADx/wMAAQACAAgAAADy/wMAAQACAAgAAADz/wMAAQACAAgAAAD0/wMAAQACAAgAAAD1/wMAAQACAAgAAAD2/wMAAQACAAgAAAD3/wMAAQACAAgAAAD4/wMAAQACAAgAAAD5/wMAAQACAAgAAAD6/wMAAQACAAgAAAD7/wMAAQACAAgAAAD8/wMAAQACAAgAAAD9/wMAAQACAAgAAAD+/wMAAQACAAgAAAD//wMAAQACAAgAAAAAAAMAAQACAAgAAAABAAMAAQACAAgAAAACAAMAAQACAAgAAAADAAMAAQACAAgAAAAEAAMAAQACAAgAAAAFAAMAAQACAAgAAAAGAAMAAQACAAgAAAAHAAMAAQACAAgAAAAIAAMAAQACAAgAAAAJAAMAAQACAAgAAAAKAAMAAQACAAgAAAALAAMAAQACAAgAAAAMAAMAAQACAAgAAAANAAMAAQACAAgAAAAOAAMAAQACAAgAAAAPAAMAAQACAAgAAAAQAAMAAQACAAgAAAARAAMAAQACAAgAAAASAAMAAQACAAgAAAATAAMAAQACAAgAAAAUAAMAAQACAAgAAAAVAAMAAQACAAgAAAAWAAMAAQACAAgAAAAXAAMAAQACAAgAAAAYAAMAAQACAAgAAAAZAAMAAQACAAgAAAAaAAMAAQACAAgAAAAbAAMAAQACAAgAAAAcAAMAAQACAAgAAAAdAAMAAQACAAgAAAA=")

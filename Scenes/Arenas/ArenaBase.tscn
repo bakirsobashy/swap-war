@@ -180,6 +180,7 @@ size = Vector2(2000, 200)
 [node name="ArenaBase" type="Node2D"]
 
 [node name="Background" type="Sprite2D" parent="."]
+editor_description = "Tiled paper, far bigger than any screen shape shows, so no arena ever has bare edges."
 modulate = Color(0.87243545, 0.8724354, 0.87243533, 1)
 z_index = -2
 texture_repeat = 3
