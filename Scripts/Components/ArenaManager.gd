@@ -66,6 +66,13 @@ func is_countdown() -> bool:
 func is_match_over() -> bool:
 	return _state == MatchState.POST_ROUND
 
+## End-of-round headline. The player's name is "YOU", and "YOU WINS!" isn't
+## English.
+func win_title(fighter_name: String) -> String:
+	if fighter_name == PLAYER_NAME:
+		return "%s WIN!" % PLAYER_NAME
+	return "%s WINS!" % fighter_name.to_upper()
+
 func _is_arena_scene() -> bool:
 	var scene := get_tree().current_scene
 	if not scene:

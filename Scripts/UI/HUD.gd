@@ -211,7 +211,7 @@ func _apply_row_font(entry: Dictionary) -> void:
 			label.remove_theme_font_size_override("font_size")
 
 func show_winner(winner_name: String) -> void:
-	show_message("DRAW!" if winner_name.is_empty() else "%s WINS!" % winner_name)
+	show_message("DRAW!" if winner_name.is_empty() else ArenaManager.win_title(winner_name))
 
 ## Centre banner (countdown digits, GO!, SUDDEN DEATH!). Pops in when the text
 ## changes; repeated calls with the same text (every countdown frame) are free.
