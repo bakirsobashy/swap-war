@@ -11,7 +11,8 @@ extends SceneTree
 ##   C. The HUD scoreboard row shows each fighter's hat.
 ##   D. A team swap leaves every hat where it was.
 ##   E. A kill knocks the hat off (a one-piece tumble of the hat's own
-##      texture); the respawned fighter wears the same hat again.
+##      texture); the respawned fighter wears the same hat again, and it
+##      blinks with the body during respawn protection.
 ##   F. Play Again: each fighter (by name) keeps its hat.
 ##   G. The post-round row shows the fighter's hat.
 ##
@@ -168,6 +169,16 @@ func _probe() -> void:
 	_check(victim.visible and victim.get_node("VisualBody").get_hat_id() == victim_hat
 			and victim.get_node("VisualBody").get_hat_sprite().is_visible_in_tree(),
 			"E: the respawned fighter wears the same hat")
+	# Respawn protection (1.5 s) blinks the whole fighter, hat included.
+	var hat_sprite = victim.get_node("VisualBody").get_hat_sprite()
+	var hat_alphas := {}
+	for i in 30:
+		await physics_frame
+		hat_alphas[snappedf(hat_sprite.modulate.a, 0.1)] = true
+	_check(hat_alphas.has(0.4) and hat_alphas.has(1.0),
+			"E: the hat blinks with the body during respawn protection (%s)" % [hat_alphas.keys()])
+	await _real(1.4)
+	_check(is_equal_approx(hat_sprite.modulate.a, 1.0), "E: the hat is solid again once it ends")
 
 	print("\n=== F: Play Again ===")
 	var by_name := _hat_ids(actors)
