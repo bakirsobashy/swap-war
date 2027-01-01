@@ -54,7 +54,7 @@ var _target_switch_timer: float = 0.0
 var _aim_error_deg: float = 0.0          # re-rolled on every target refresh
 ## A team swap forgot the enemy and the forced re-acquire has not run yet.
 var _swap_window: bool = false
-## Weapons a seek gave up on (unreachable): instance id -> expiry msec.
+## Weapons a seek gave up on (unreachable): instance id -> expiry (MatchClock msec).
 ## Without it an unarmed AI re-picked the same unreachable weapon forever.
 var _weapon_blacklist: Dictionary = {}
 
@@ -66,7 +66,7 @@ func _init(ai_controller) -> void:
 ## Skip this weapon in scoring for `sec` seconds.
 func blacklist_weapon(weapon: Node, sec: float) -> void:
 	if weapon != null and is_instance_valid(weapon):
-		_weapon_blacklist[weapon.get_instance_id()] = Time.get_ticks_msec() + int(sec * 1000.0)
+		_weapon_blacklist[weapon.get_instance_id()] = MatchClock.now_msec() + int(sec * 1000.0)
 
 
 ## Full reset: respawn, fresh spawn.
@@ -188,7 +188,7 @@ func _find_best_weapon() -> WeaponBase:
 		if weapon.is_held():
 			continue
 		var banned_until: int = _weapon_blacklist.get(weapon.get_instance_id(), 0)
-		if banned_until > Time.get_ticks_msec():
+		if banned_until > MatchClock.now_msec():
 			continue
 
 		var score: float = owner.actor.global_position.distance_to(weapon.global_position)

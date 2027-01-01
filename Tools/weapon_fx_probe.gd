@@ -180,7 +180,7 @@ func _probe(tm) -> void:
 		var local: Vector2 = sp.global_transform.affine_inverse() * glints[0].global_position
 		_check(sp.get_rect().grow(2.0).has_point(local), "D: the glint sits on the weapon's sprite")
 	# Fresh-drop cooldown: no glint while it can't be picked up.
-	weapon._pickup_allowed_at_msec = Time.get_ticks_msec() + 60000
+	weapon._pickup_allowed_at_msec = root.get_node("/root/MatchClock").now_msec() + 60000
 	weapon._glint_timer = 0.05
 	before = effects.get_children()
 	await _real(0.4)
