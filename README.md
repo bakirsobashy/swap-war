@@ -15,14 +15,16 @@ _The timer turns into the colour you're about to become two seconds before the s
 
 - **Teams swap every 10 seconds.** Same colour means ally, different colour means enemy. Kills only count against enemies, so the swap can turn a winning fight into a losing one.
 - **Weapons drop from the sky.** Nine melee weapons (sword, longsword, dagger, spear, fork, pole, axe, throwing axe, hammer) and four ranged ones (bow, staff, pistol, rifle), each with its own damage, knockback and durability. Fighters spawn unarmed, pick weapons up by walking over them and can throw the one they hold. You choose which weapons drop before the match.
-- **Matches:** 1 to 3 bots, first to a score or most kills before the clock runs out, on three arenas, one of them with a spike strip.
+- **Matches:** 1 to 3 bots, first to a score or most kills before the clock runs out, on thirteen arenas: islands over the void, a castle, a sawmill, a raft over the water, stairs that change sides at every swap.
 - **Controls:** A/D to move, Space or W to jump, S to drop through a ledge, mouse to aim, left mouse button to attack, E to throw your weapon, Esc to pause. On a gamepad: left stick to move, right stick to aim, A to jump, RT or X to attack, RB or Y to throw, Start to pause. On a phone: two sticks (move and aim) and buttons you can move and resize in Settings, plus an optional auto-attack.
+
+<img src="docs/images/maps.jpg" alt="Ten of the arenas side by side, drawn in white blocks on grey paper: Showdown, The Bowl, Stepping Stones, The Ring, Treetops, Hot Floor, Sawmill, Castle Gate, Ferry and Swap Stairs" width="760">
 
 <img src="docs/images/menu.png" alt="The main menu, drawn in a hand-drawn notebook style: PLAY, HOW TO PLAY, SETTINGS, QUIT" width="560">
 
 ## Highlights
 
-- **AI that reads the level.** When an arena loads, the AI turns its tiles into a graph: every flat run of floor becomes a platform, and the moves between them become edges (walk, jump up, jump across, drop down). The jump limits come from measured jump physics, not guesses. Spikes split a platform and make walking it expensive, so A\* plans a jump over them instead. Nobody places waypoints by hand: a new arena gets its graph automatically, and a few marker nodes fix the spots the bake gets wrong.
+- **AI that reads the level.** When an arena loads, the AI turns its tiles into a graph: every flat run of floor becomes a platform, and the moves between them become edges (walk, jump up, jump across, drop down). The jump limits come from measured jump physics, not guesses. Spikes split a platform and make walking it expensive, so A\* plans a jump over them instead. Nobody places waypoints by hand: a new arena gets its graph automatically, and a few marker nodes fix the spots the bake gets wrong. Moving parts are in the graph too: a raft's edges cost what the wait for it will really be, so a bot takes it when it's there and the bridge when it has just left.
 
   <img src="docs/images/nav-graph.png" alt="The spike arena with its baked graph drawn on top: green and purple platform lines, yellow jump arcs over the red spike segment, pink dashed drop-down lines" width="760">
 
@@ -30,7 +32,7 @@ _The timer turns into the colour you're about to become two seconds before the s
 
 - **A state machine for decisions.** Six states (idle, patrol, seek weapon, approach, attack, retreat) decide what each bot wants, and a route executor carries it out edge by edge, with a fallback ladder when a bot gets stuck: micro-jump, replan, then mark the failed edge as blocked for a few seconds. Guns only fire when two parallel rays reach the target and the barrel has actually turned toward it. Moves that bypass the route are checked first, so a bot never runs off a deadly ledge or into spikes.
 - **Physics-driven fighters.** Each fighter is a `RigidBody2D` moved with forces and impulses, never by setting its velocity, so hits knock bodies around naturally. Melee weapons deal damage only while they're being swung, once per enemy per swing, and knockback comes from the weapon's speed at impact.
-- **Tested headless.** 33 probe scripts run the real game without a window: they bake every arena's graph, plan routes, play out live AI fights, check every weapon, hazard damage, the arenas' walls and weapon drops, touch and gamepad input, the HUD layout at three screen sizes, the menus, and replay the bugs reproduced in an October 2026 audit, so a fixed one can't come back. They run on every push and pull request on GitHub Actions.
+- **Tested headless.** 36 probe scripts run the real game without a window: they bake every arena's graph, walk a bot through every map, ride the raft, play out live AI fights, check every weapon, hazard damage, the arenas' walls and weapon drops, touch and gamepad input, the HUD layout at three screen sizes, the menus, and replay the bugs reproduced in an October 2026 audit, so a fixed one can't come back. They run on every push and pull request on GitHub Actions.
 - **Shipped to the web on every push.** A second workflow exports the web build with Godot's export templates and deploys it to GitHub Pages. An Android export preset builds the same game for phones.
 
 ## How it's built
