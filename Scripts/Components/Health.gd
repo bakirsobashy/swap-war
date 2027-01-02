@@ -173,6 +173,9 @@ func _respawn() -> void:
 	# land with the old fall speed (a hard-landing dust burst at the spawn).
 	if "_air_fall_speed" in _actor:
 		_actor._air_fall_speed = 0.0
+	# ...and the raft it was riding, or it would drift off with it again.
+	if "_ground_speed_x" in _actor:
+		_actor._ground_speed_x = 0.0
 	current_health = max_health
 	_is_dead = false
 	_last_hit_dir = Vector2.ZERO

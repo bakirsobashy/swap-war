@@ -14,12 +14,18 @@ const WeaponBase = preload("res://Scripts/Weapons/WeaponBase.gd")
 @export var socket_radius: float = 6.0
 
 var _is_grounded: bool = false
+## Horizontal speed of the ground the actor stands on, or took off from: 0 on
+## the arena, the raft's own speed on a moving platform. Friction and the run
+## cap work against it, so standing still means standing still ON the raft, and
+## a jump straight up comes back down on it.
+var _ground_speed_x: float = 0.0
 var _was_grounded: bool = false
 var facing_direction: float = 1.0
 var aim_direction: Vector2 = Vector2.RIGHT
 
 @onready var ground_check: RayCast2D = $GroundCheck
 @onready var weapon_socket: Node2D = $WeaponSocket
+@onready var _body_shape: CollisionShape2D = $CollisionShape2D
 @onready var _ai_controller: Node = get_node_or_null("AIController")
 @onready var _weapon_holder: Node = get_node_or_null("WeaponHolder")
 
@@ -30,6 +36,11 @@ const DROP_DURATION: float = 0.3
 ## weapon keeps its firing lane while the thumb returns to jump. Flip this
 ## single line to make aim fall back to facing on release instead.
 const TOUCH_AIM_HOLD_ON_RELEASE: bool = true
+
+## On a 45-degree stair the run force and gravity cancel out almost exactly: a
+## fighter that stopped on a step could not walk on. Pushing uphill below this
+## speed (px/s) gravity is taken off, so stairs climb at a steady pace.
+const STAIR_CLIMB_SPEED: float = 200.0
 
 var _drop_timer: float = 0.0
 
@@ -130,6 +141,10 @@ func _check_grounded_by_contacts(state: PhysicsDirectBodyState2D) -> bool:
 		var local_normal := state.get_contact_local_normal(i)
 		# If a collision normal points upward relative to the actor, we are standing on something.
 		if local_normal.dot(up) > 0.3:
+			# Only a moving platform carries: a blade swinging by underfoot
+			# is a contact too.
+			_ground_speed_x = state.get_contact_collider_velocity_at_position(i).x \
+					if state.get_contact_collider_object(i) is AnimatableBody2D else 0.0
 			return true
 	return false
 
@@ -137,6 +152,10 @@ func _check_grounded_by_contacts(state: PhysicsDirectBodyState2D) -> bool:
 ## Public read-only accessor so other systems (like the AI) can check grounded state.
 func is_grounded() -> bool:
 	return _is_grounded
+
+## Sideways speed of what the actor stands on: the raft's on a raft, else 0.
+func get_ground_speed_x() -> float:
+	return _ground_speed_x
 
 ## Nobody moves, jumps or attacks before "GO!" (players and AIs share these
 ## input getters, so one gate holds both). Aim and facing stay live.
@@ -183,12 +202,13 @@ func _is_on_one_way_slope(_state: PhysicsDirectBodyState2D) -> bool:
 		var tilemap := collider as TileMapLayer
 		var hit_point := ground_check.get_collision_point()
 		var local_point := tilemap.to_local(hit_point)
-		var cell := tilemap.local_to_map(local_point)
-		var tile_data := tilemap.get_cell_tile_data(cell)
-		if tile_data:
+		# The 62 px tiles' shapes stick out a pixel, so on a plank the ray hits
+		# just above its cell: look a little way in as well.
+		for depth: float in [0.0, 2.0]:
+			var cell := tilemap.local_to_map(local_point + Vector2(0.0, depth))
+			var tile_data := tilemap.get_cell_tile_data(cell)
 			# Physics layer 1 in the TileSet is mapped to collision layer 4 (layer 3).
-			var tile_physics_count := tile_data.get_collision_polygons_count(1)
-			if tile_physics_count > 0:
+			if tile_data and tile_data.get_collision_polygons_count(1) > 0:
 				return true
 	elif collider is CollisionObject2D:
 		var obj := collider as CollisionObject2D
@@ -204,12 +224,26 @@ func _start_drop_through(state: PhysicsDirectBodyState2D) -> void:
 	# one-way platform within the same physics step the mask bit flips off.
 	state.apply_central_impulse(Vector2(0.0, 80.0))
 
+## One-way tiles catch the actor again once the time is up AND it is out of the
+## tile: switched on again halfway through, they threw it back up on top.
 func _update_drop_timer(delta: float) -> void:
+	if _drop_timer <= 0.0:
+		return
+	_drop_timer -= delta
 	if _drop_timer > 0.0:
-		_drop_timer -= delta
-		if _drop_timer <= 0.0:
-			_drop_timer = 0.0
-			set_collision_mask_value(ONE_WAY_LAYER, true)
+		return
+	if _is_inside_one_way():
+		_drop_timer = delta   # look again next tick
+		return
+	_drop_timer = 0.0
+	set_collision_mask_value(ONE_WAY_LAYER, true)
+
+func _is_inside_one_way() -> bool:
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = _body_shape.shape
+	query.transform = _body_shape.global_transform
+	query.collision_mask = 1 << (ONE_WAY_LAYER - 1)
+	return not get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 ## True while the real mouse hovers a clickable Control (HUD Controls ignore
 ## the mouse except the pause button, so only that one counts in play).
@@ -266,6 +300,19 @@ func _apply_run_force(state: PhysicsDirectBodyState2D) -> void:
 		force *= air_force_multiplier
 
 	state.apply_force(Vector2(force, 0.0))
+	# Uphill means the slope's normal leans against the push.
+	if _is_grounded and absf(state.linear_velocity.x) < STAIR_CLIMB_SPEED \
+			and _stair_side(state) * signf(input_x) < 0.0:
+		state.apply_central_force(-state.total_gravity * mass)
+
+## The side a stair under the actor goes down to (-1 left, +1 right), or 0 on
+## level ground and in the air.
+func _stair_side(state: PhysicsDirectBodyState2D) -> float:
+	for i in range(state.get_contact_count()):
+		var normal := state.get_contact_local_normal(i)
+		if normal.y < -0.3 and absf(normal.x) > 0.3:
+			return signf(normal.x)
+	return 0.0
 
 func _update_facing(state: PhysicsDirectBodyState2D) -> void:
 	if is_player:
@@ -282,8 +329,8 @@ func _update_facing(state: PhysicsDirectBodyState2D) -> void:
 		facing_direction = sign(_ai_controller.facing_intent)
 	elif input_x != 0.0:
 		facing_direction = input_x
-	elif abs(state.linear_velocity.x) > 10.0:
-		facing_direction = sign(state.linear_velocity.x)
+	elif absf(state.linear_velocity.x - _ground_speed_x) > 10.0:
+		facing_direction = signf(state.linear_velocity.x - _ground_speed_x)
 
 func _update_aim(delta: float) -> void:
 	var target_aim := _get_target_aim()
@@ -503,12 +550,20 @@ func _apply_friction(state: PhysicsDirectBodyState2D) -> void:
 
 	var vel := state.linear_velocity
 	var friction := ground_friction if _is_grounded else air_friction
-	vel.x *= friction
+	vel.x = _ground_speed_x + (vel.x - _ground_speed_x) * friction
+	if _is_grounded and _stair_side(state) != 0.0 and _is_on_one_way_slope(state):
+		# Stairs hold whoever stands still on them: friction sideways alone
+		# lets gravity pull the body down the slope. (Not the corner of a
+		# ledge: nothing is under the middle of the body there.)
+		vel.y *= friction
+		state.apply_central_force(-state.total_gravity * mass)
 	state.linear_velocity = vel
 
 func _cap_speeds(state: PhysicsDirectBodyState2D) -> void:
 	var vel := state.linear_velocity
 	var cap := KNOCKBACK_MAX_SPEED if _stun_timer > 0.0 else max_run_speed
-	if abs(vel.x) > cap:
-		vel.x = sign(vel.x) * cap
+	# On a moving platform the cap is how fast the actor runs along IT.
+	var base := _ground_speed_x if _is_grounded else 0.0
+	if absf(vel.x - base) > cap:
+		vel.x = base + signf(vel.x - base) * cap
 		state.linear_velocity = vel

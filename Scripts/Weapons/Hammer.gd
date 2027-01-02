@@ -97,7 +97,8 @@ func _smash() -> void:
 		return
 	var space := get_world_2d().direct_space_state
 	var head := head_position()
-	var ray := PhysicsRayQueryParameters2D.create(head, head + Vector2(0.0, GROUND_REACH), CollisionConfig.LAYER_WORLD)
+	var ray := PhysicsRayQueryParameters2D.create(head, head + Vector2(0.0, GROUND_REACH),
+			CollisionConfig.LAYER_WORLD | CollisionConfig.LAYER_ONEWAY)
 	ray.exclude = [get_rid(), _holder.get_rid()]
 	var ground := space.intersect_ray(ray)
 	if ground.is_empty():
