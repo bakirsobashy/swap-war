@@ -126,6 +126,8 @@ func _start_match() -> void:
 	_sudden_death = false
 	_despawn_actors()
 	_clear_match_leftovers()
+	# Maps with moving parts start every match the same way.
+	get_tree().call_group("match_reset", "reset_for_match")
 	if ScoreManager:
 		ScoreManager.reset_scores()
 	if TeamManager:
