@@ -17,9 +17,11 @@ extends RefCounted
 
 ## Cheapest route from `from_id` to `to_id`, ending at `dest_x` (clamped into
 ## the destination platform). Same platform -> zero-edge Route. Returns null
-## when no edge chain connects the two (or either id is invalid).
+## when no edge chain connects the two (or either id is invalid). `from_x`:
+## where on its platform the actor stands. With it the walks between the moves
+## count too (NavGraph.Trip); without it only the moves do.
 static func find_route(graph, from_id: int, to_id: int, dest_x: float,
-		risk_weight := 1.0, banned_edges: Array = []):
+		risk_weight := 1.0, banned_edges: Array = [], from_x: float = NAN):
 	var count: int = graph.platforms.size()
 	if from_id < 0 or to_id < 0 or from_id >= count or to_id >= count:
 		return null
@@ -35,6 +37,7 @@ static func find_route(graph, from_id: int, to_id: int, dest_x: float,
 	var open: Array = [from_id]
 	g[from_id] = 0.0
 	f_cache[from_id] = _h(graph.platforms[from_id], target)
+	var trip = graph.start_trip(from_id, from_x)
 	while not open.is_empty():
 		# Pop the lowest-f entry (stale duplicates are skipped via `closed`).
 		var best_i := 0
@@ -55,9 +58,14 @@ static func find_route(graph, from_id: int, to_id: int, dest_x: float,
 				continue
 			if closed.has(e.to_id):
 				continue
-			var ng: float = g[cur] + e.edge_cost(risk_weight)
+			var walk: float = trip.approach(e) if trip != null else 0.0
+			var ng: float = g[cur] + walk + e.edge_cost(risk_weight)
+			if trip != null and e.to_id == to_id:
+				ng += trip.last_walk(e, target_x)
 			if g.has(e.to_id) and ng >= g[e.to_id]:
 				continue               # not an improvement
+			if trip != null:
+				trip.took(e)
 			g[e.to_id] = ng
 			parent[e.to_id] = {"id": cur, "edge": e}
 			f_cache[e.to_id] = ng + _h(graph.platforms[e.to_id], target)
@@ -77,6 +85,7 @@ static func costs_from(graph, from_id: int, risk_weight := 1.0) -> Dictionary:
 	var closed: Dictionary = {}
 	var open: Array = [from_id]
 	dist[from_id] = 0.0
+	var trip = graph.start_trip(from_id)
 	while not open.is_empty():
 		var best_i := 0
 		var best_d: float = dist[open[0]]
@@ -92,9 +101,12 @@ static func costs_from(graph, from_id: int, risk_weight := 1.0) -> Dictionary:
 		for e in graph.edges_from(cur):
 			if closed.has(e.to_id):
 				continue
-			var nd: float = dist[cur] + e.edge_cost(risk_weight)
+			var walk: float = trip.approach(e) if trip != null else 0.0
+			var nd: float = dist[cur] + walk + e.edge_cost(risk_weight)
 			if dist.has(e.to_id) and nd >= dist[e.to_id]:
 				continue
+			if trip != null:
+				trip.took(e)
 			dist[e.to_id] = nd
 			open.append(e.to_id)
 	return dist

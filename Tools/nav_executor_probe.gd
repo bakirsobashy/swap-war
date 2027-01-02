@@ -14,23 +14,23 @@ extends SceneTree
 ##   stair is a free-standing one-way staircase westward: ra [128,192]@64,
 ##   rb [64,128]@0, lip [0,64]@-64, top [-320,0]@-64 solid; strip [288,352]
 ##   hazardous; block [576,640]@64; mw [192,288], me [352,576].
-##   Routes (A*-verified): fw->top = fw-jump_up(128)->ra->rb->lip->top (280);
-##   fw->block = fw-jump_up->ra->mw-jump_across(240)->me-jump_up(576)->block
-##   (689.6); top->fw = top->lip->rb-drop_through(96)->fw (97.2).
+##   Routes (A*-verified): fw->top = fw->mw (out under the ramp's foot)->ra->
+##   rb->lip->top, all walks; fw->block = fw->mw-jump_across(240)->me-
+##   jump_up(576)->block; top->fw under the stairs = top->lip->rb-
+##   drop_through(96)->fw.
 ##
 ## Scenarios:
-##   1. West floor -> stair top: arrives <= 25s, one jump_up at x<160 (the
-##      ra launch), never wanders east of the strip (max_x < 288 — the
-##      post-landing slide-bounce onto mw is legitimate recovery), health
-##      unchanged, final position on the top platform.
+##   1. West floor -> stair top: arrives <= 25s, walks out under the ramp's
+##      foot (max_x past 192) and up without a jump, never touches the strip
+##      (max_x < 288), health unchanged, final position on the top platform.
 ##   2. West floor -> RightBlock: arrives <= 25s, a jump_across committed
-##      from the strip launch window x in [216,292] (distinct from the ra
-##      launch ~128 and the block launch ~576), health unchanged — THE
+##      from the strip launch window x in [216,292] (distinct from the
+##      block launch ~576), health unchanged — THE
 ##      trajectory gate on the strip sizing (an over-wide strip would force
 ##      the actor through the spikes).
-##   3. Stair top -> west floor: arrives <= 12s, one drop_through asserted
-##      within rb's span x in [64,128], health unchanged — the drop ladder
-##      (route top->lip->rb->fw) must beat the walk_off.
+##   3. Stair top -> west floor under the stairs: arrives <= 12s, one
+##      drop_through asserted within rb's span x in [64,128], health unchanged
+##      — down through the steps, not round by the top's west end.
 ##   4. Wedge: an invisible-to-the-graph StaticBody2D wall blocks the stair
 ##      launch corridor. The stuck ladder must fire (micro-jump observed),
 ##      then ban the dead edge, replan, find no route, and report &"failed"
@@ -146,7 +146,7 @@ func _probe_executor() -> void:
 		if inst.is_ancestor_of(n):
 			n.remove_from_group("weapon_spawn_points")
 
-	# --- Scenario 1: west floor -> stair top (jump_up + slope chain) ------
+	# --- Scenario 1: west floor -> stair top (slope chain) ----------------
 	print("\n--- S1: FloorWest -> StairTop ---")
 	var a1 = _spawn_ai(inst, -400.0, 78.0)
 	var c1 = a1.get_node("AIController")
@@ -157,13 +157,9 @@ func _probe_executor() -> void:
 	var r1 = await _drive(c1, a1, h1, 1500)
 	_print_result("S1", r1)
 	_check(r1.end == "arrived", "S1: arrives within 25s (end=%s)" % r1.end)
-	var jump_west := false
-	for jx in r1.jumps:
-		if float(jx.x) < 160.0:
-			jump_west = true
-	_check(jump_west, "S1: jump_up asserted west of x=160 (the ra launch)")
-	_check(r1.max_x < 288.0,
-			"S1: never east of the strip (max_x=%.0f < 288)" % r1.max_x)
+	_check(r1.jumps.is_empty(), "S1: walks up the stairs, no jump (jumps=%s)" % str(r1.jumps))
+	_check(r1.max_x > 192.0 and r1.max_x < 288.0,
+			"S1: out under the ramp's foot, never into the strip (max_x=%.0f in 192..288)" % r1.max_x)
 	_check(absf(r1.min_hp - 100.0) < 0.01, "S1: health unchanged")
 	_check(r1.end == "arrived" and absf(r1.x + 160.0) <= 30.0,
 			"S1: final x within 30px of -160 (got %.0f)" % r1.x)
@@ -204,7 +200,7 @@ func _probe_executor() -> void:
 	var c3 = a3.get_node("AIController")
 	var h3 = a3.get_node("Components/Health")
 	await _settle(12)
-	var rc3: StringName = c3.nav_to(Vector2(-400.0, 128.0))
+	var rc3: StringName = c3.nav_to(Vector2(60.0, 128.0))
 	_check(rc3 == &"ok", "S3: nav_to FloorWest -> ok")
 	var r3 = await _drive(c3, a3, h3, 720)
 	_print_result("S3", r3)
@@ -216,8 +212,8 @@ func _probe_executor() -> void:
 	_check(rb_drop,
 			"S3: drop_through asserted on rb [64,128] (drops=%s)" % str(r3.drops))
 	_check(absf(r3.min_hp - 100.0) < 0.01, "S3: health unchanged")
-	_check(r3.end == "arrived" and absf(r3.x + 400.0) <= 30.0,
-			"S3: final x within 30px of -400 (got %.0f)" % r3.x)
+	_check(r3.end == "arrived" and absf(r3.x - 60.0) <= 30.0,
+			"S3: final x within 30px of 60 (got %.0f)" % r3.x)
 	_check(r3.end == "arrived" and absf(r3.y - 97.0) <= 12.0,
 			"S3: final y on the floor (~97, got %.0f)" % r3.y)
 	a3.queue_free()

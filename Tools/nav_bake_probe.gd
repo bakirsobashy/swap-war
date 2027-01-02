@@ -99,8 +99,9 @@ func _sanity(graph, label: String) -> void:
 				if absf(e.land_x - e.launch_x) > graph.JUMP_UP_MAX_H:
 					_check(false, "%s: jump_up P%d->P%d over horizontal cap" % [label, e.from_id, e.to_id])
 			elif e.type == &"jump_across":
-				if absf(e.dy) > graph.JUMP_LEVEL_TOL:
-					_check(false, "%s: jump_across P%d->P%d not level" % [label, e.from_id, e.to_id])
+				# Level, or down onto a lower floor; never up.
+				if e.dy < -graph.JUMP_LEVEL_TOL or e.dy > graph.JUMP_DOWN_MAX:
+					_check(false, "%s: jump_across P%d->P%d rises or falls too far (%.0f)" % [label, e.from_id, e.to_id, e.dy])
 			elif e.type == &"drop_down":
 				if e.dy > graph.DROP_MAX_HEIGHT:
 					_check(false, "%s: drop P%d->P%d over height cap" % [label, e.from_id, e.to_id])
@@ -187,7 +188,9 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 		var lip = _find_platform(graph, 0.0, 64.0, -64.0, "one_way")
 		var ramp_b = _find_platform(graph, 64.0, 128.0, 0.0, "one_way")
 		var ramp_a = _find_platform(graph, 128.0, 192.0, 64.0, "one_way")
-		var floor_w = _find_platform(graph, -768.0, 128.0, 128.0, "solid")
+		# The west floor runs on under the ramp's foot (cell 2), so an actor
+		# under the stairs walks out on the far side.
+		var floor_w = _find_platform(graph, -768.0, 192.0, 128.0, "solid")
 		var block = _find_platform(graph, 576.0, 640.0, 64.0, "solid")
 		var floor_e = _find_platform(graph, 640.0, 832.0, 128.0, "solid")
 		# Pit's mid floor is one platform; Hazards' is split at BAKE time by
@@ -205,7 +208,7 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 		_check(lip != null, "%s: one-way lip [0,64]@-64" % label)
 		_check(ramp_b != null, "%s: rampB [64,128]@0 one_way" % label)
 		_check(ramp_a != null, "%s: rampA [128,192]@64 one_way" % label)
-		_check(floor_w != null, "%s: FloorWest [-768,128]@128 (side hole to stairs)" % label)
+		_check(floor_w != null, "%s: FloorWest [-768,192]@128 (side hole to the ramp's foot)" % label)
 		_check(east_of_ramps != null, "%s: mid floor borders the ramps (%s)" % [label,
 				"split [192,288]" if is_haz else "FloorMid [192,576]"])
 		_check(east_of_block != null, "%s: mid floor borders RightBlock (%s)" % [label,
@@ -224,17 +227,17 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 			# Stair chain under the slope-side rule: a ramp connects ONLY on
 			# its low (east) end — the covered floor tiles let actors walk
 			# UNDER its high end, so high-side "walks" would be phantom edges.
-			# FloorWest therefore reaches rampA by a real 64px jump_up onto the
-			# first step (step-by-step, never a floor->top leap), the ramp
-			# chain itself stays pure vertex-matched walks, and leaving the
-			# stairs westward is an honest drop.
+			# FloorWest therefore reaches rampA by walking out under its foot
+			# and up, or by a real 64px jump_up onto the first step (never a
+			# floor->top leap), the ramp chain itself stays pure vertex-matched
+			# walks, and leaving the stairs westward is an honest drop.
 			var up1 = _find_edge(graph, floor_w.id, ramp_a.id, "jump_up")
 			var up2 = _find_edge(graph, ramp_a.id, ramp_b.id, "walk")
 			var up3 = _find_edge(graph, ramp_b.id, lip.id, "walk")
 			var up4 = _find_edge(graph, lip.id, top.id, "walk")
-			_check(up1 != null and absf(up1.launch_x - 128.0) < 0.5 \
+			_check(up1 != null and absf(up1.launch_x - 160.0) < 0.5 \
 					and absf(up1.land_x - 140.0) < 0.5 and absf(up1.dy + 64.0) < 0.5,
-					"%s: jump_up FloorWest->rampA (launch 128, land 140, rise 64)" % label)
+					"%s: jump_up FloorWest->rampA (launch 160, land 140, rise 64)" % label)
 			_check(_find_edge(graph, floor_w.id, ramp_a.id, "walk") == null,
 					"%s: no walk FloorWest->rampA (high side is under-ramp cover)" % label)
 			_check(_find_edge(graph, ramp_a.id, floor_w.id, "walk") == null,
@@ -254,7 +257,7 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 					and absf(drop_b.launch_x - 96.0) < 0.5,
 					"%s: drop rampB->FloorWest (drop_through at the cell center)" % label)
 			_check(_find_edge(graph, ramp_a.id, floor_w.id, "drop_down") == null,
-					"%s: no rampA->FloorWest drop (covered column blocks the shaft)" % label)
+					"%s: no rampA->FloorWest drop (the bottom step has no room under it)" % label)
 			# Drop off the stair top down to the west floor (walk_off).
 			var drop_e = _find_edge(graph, top.id, floor_w.id, "drop_down")
 			_check(drop_e != null and String(drop_e.method) == "walk_off",
@@ -269,8 +272,8 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 		# LOW (east) end (whole mid floor in Pit, west split segment in
 		# Hazards); the west side is reached by the jump_up asserted above.
 		if ramp_a != null:
-			_check(graph.platform_from_cell(Vector2i(2, 2)) == -1,
-					"%s: covered floor cell (2,2) maps to no platform" % label)
+			_check(floor_w != null and graph.platform_from_cell(Vector2i(2, 2)) == floor_w.id,
+					"%s: the floor cell under the ramp's foot belongs to FloorWest" % label)
 		if ramp_a != null and east_of_ramps != null:
 			_check(_find_edge(graph, ramp_a.id, east_of_ramps.id, "walk") != null,
 					"%s: rampA walks down to the mid floor (east slope)" % label)
@@ -282,6 +285,10 @@ func _probe_scene(baker, path: String, with_snapshots: bool) -> void:
 		if floor_w != null and east_of_ramps != null:
 			_check(_find_edge(graph, floor_w.id, east_of_ramps.id, "jump_across") == null,
 					"%s: no jump_across FloorWest->mid floor (ramp column blocks it)" % label)
+			_check(_find_edge(graph, floor_w.id, east_of_ramps.id, "walk") != null,
+					"%s: FloorWest walks out under the ramp's foot to the mid floor" % label)
+			_check(_find_edge(graph, east_of_ramps.id, floor_w.id, "walk") == null,
+					"%s: no walk back in under it (that way leads up the ramp)" % label)
 		if east_of_block != null and floor_e != null:
 			_check(_find_edge(graph, east_of_block.id, floor_e.id, "jump_across") == null,
 					"%s: no jump_across mid floor->FloorEast (RightBlock blocks it)" % label)
@@ -341,7 +348,7 @@ func _probe_overrides(baker) -> void:
 	var world = inst.get_node("World")
 
 	var g = baker.bake(inst)
-	var fw = _find_platform(g, -768.0, 128.0, 128.0, "solid")
+	var fw = _find_platform(g, -768.0, 192.0, 128.0, "solid")
 	var ra = _find_platform(g, 128.0, 192.0, 64.0, "one_way")
 	if fw == null or ra == null:
 		_check(false, "override: baseline platforms missing (FloorWest/rampA)")
@@ -362,7 +369,7 @@ func _probe_overrides(baker) -> void:
 	m1.set_meta("block", 8.0)
 	world.add_child(m1)
 	var g2 = baker.bake(inst)
-	var fw2 = _find_platform(g2, -768.0, 128.0, 128.0, "solid")
+	var fw2 = _find_platform(g2, -768.0, 192.0, 128.0, "solid")
 	var ra2 = _find_platform(g2, 128.0, 192.0, 64.0, "one_way")
 	var rb2 = _find_platform(g2, 64.0, 128.0, 0.0, "one_way")
 	var lip2 = _find_platform(g2, 0.0, 64.0, -64.0, "one_way")
@@ -379,7 +386,7 @@ func _probe_overrides(baker) -> void:
 	# typed block: only edges of that type are removed.
 	m1.set_meta("block_type", "jump_across")
 	var g3 = baker.bake(inst)
-	var fw3 = _find_platform(g3, -768.0, 128.0, 128.0, "solid")
+	var fw3 = _find_platform(g3, -768.0, 192.0, 128.0, "solid")
 	var ra3 = _find_platform(g3, 128.0, 192.0, 64.0, "one_way")
 	if fw3 == null or ra3 == null:
 		_check(false, "override: platforms missing after typed block")
@@ -402,7 +409,7 @@ func _probe_overrides(baker) -> void:
 	world.add_child(from_m)
 	world.add_child(to_m)
 	var g4 = baker.bake(inst)
-	var fw4 = _find_platform(g4, -768.0, 128.0, 128.0, "solid")
+	var fw4 = _find_platform(g4, -768.0, 192.0, 128.0, "solid")
 	var fm4 = _find_platform(g4, 352.0, 576.0, 128.0, "solid")
 	if fw4 == null or fm4 == null:
 		_check(false, "override: platforms missing after force_link markers")
@@ -473,7 +480,7 @@ func _probe_hazards(baker) -> void:
 	var rev1: int = g.revision
 	g.remove_hazard_rect(Rect2(64.0, 96.0, 64.0, 32.0))
 	_check(g.revision > rev1, "hazard: revision bumps on remove")
-	_check(_find_platform(g, -768.0, 128.0, 128.0, "solid") != null,
+	_check(_find_platform(g, -768.0, 192.0, 128.0, "solid") != null,
 			"hazard: FloorWest rejoined after remove")
 	_check(g.point_in_hazard(Vector2(320.0, 120.0)),
 			"hazard: scene strip survives the other rect's removal")
