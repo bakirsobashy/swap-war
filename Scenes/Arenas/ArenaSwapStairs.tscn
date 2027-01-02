@@ -1,0 +1,80 @@
+[gd_scene format=4 uid="uid://ds1cyoxagg0yy"]
+
+[ext_resource type="PackedScene" uid="uid://basearena0001" path="res://Scenes/Arenas/ArenaBase.tscn" id="1_base"]
+[ext_resource type="TileSet" uid="uid://c1y0r5e8kix61" path="res://resourses/arenas.tres" id="2_tiles"]
+[ext_resource type="Script" uid="uid://4ihkcbaoebok" path="res://Scripts/Arena/SwapTiles.gd" id="6_part"]
+
+[sub_resource type="RectangleShape2D" id="side"]
+size = Vector2(64, 2046)
+
+[sub_resource type="RectangleShape2D" id="roof"]
+size = Vector2(2298, 64)
+
+[sub_resource type="RectangleShape2D" id="kill"]
+size = Vector2(3070, 200)
+
+[node name="ArenaSwapStairs" instance=ExtResource("1_base")]
+
+[node name="TileMapLayer" parent="World" index="0"]
+tile_map_data = PackedByteArray("AAD9//7/AQAFAAYAAAD+//7/AQAFAAYAAAD///7/AQAFAAYAAAAAAP7/AQAFAAYAAAABAP7/AQAFAAYAAAACAP7/AQAFAAYAAADz/wIAAQACAAoAAQD0/wIAAQAFAAYAAAD1/wIAAQAFAAYAAAD2/wIAAQAFAAYAAAD3/wIAAQAFAAYAAAD4/wIAAQAFAAYAAAD5/wIAAQAFAAYAAAAGAAIAAQAFAAYAAAAHAAIAAQAFAAYAAAAIAAIAAQAFAAYAAAAJAAIAAQAFAAYAAAAKAAIAAQAFAAYAAAALAAIAAQAFAAYAAAAMAAIAAQACAAoAAADy/wMAAQACAAoAAQANAAMAAQACAAoAAADx/wQAAQACAAoAAQAOAAQAAQACAAoAAADw/wUAAQAFAAYAAADx/wUAAQAFAAYAAADy/wUAAQAFAAYAAADz/wUAAQAFAAYAAAD0/wUAAQAFAAYAAAD1/wUAAQAFAAYAAAD2/wUAAQAFAAYAAAD3/wUAAQAFAAYAAAD4/wUAAQAFAAYAAAD5/wUAAQAFAAYAAAD6/wUAAQAFAAYAAAD7/wUAAQAFAAYAAAD8/wUAAQAFAAYAAAD9/wUAAQAFAAYAAAD+/wUAAQAFAAYAAAABAAUAAQAFAAYAAAACAAUAAQAFAAYAAAADAAUAAQAFAAYAAAAEAAUAAQAFAAYAAAAFAAUAAQAFAAYAAAAGAAUAAQAFAAYAAAAHAAUAAQAFAAYAAAAIAAUAAQAFAAYAAAAJAAUAAQAFAAYAAAAKAAUAAQAFAAYAAAALAAUAAQAFAAYAAAAMAAUAAQAFAAYAAAANAAUAAQAFAAYAAAAOAAUAAQAFAAYAAAAPAAUAAQAFAAYAAADx/wYAAQAFAAkAAADy/wYAAQAFAAkAAADz/wYAAQAFAAkAAAD0/wYAAQAFAAkAAAD1/wYAAQAFAAkAAAD2/wYAAQAFAAkAAAD3/wYAAQAFAAkAAAD4/wYAAQAFAAkAAAD5/wYAAQAFAAkAAAD6/wYAAQAFAAkAAAD7/wYAAQAFAAkAAAD8/wYAAQAFAAkAAAD9/wYAAQAFAAkAAAACAAYAAQAFAAkAAAADAAYAAQAFAAkAAAAEAAYAAQAFAAkAAAAFAAYAAQAFAAkAAAAGAAYAAQAFAAkAAAAHAAYAAQAFAAkAAAAIAAYAAQAFAAkAAAAJAAYAAQAFAAkAAAAKAAYAAQAFAAkAAAALAAYAAQAFAAkAAAAMAAYAAQAFAAkAAAANAAYAAQAFAAkAAAAOAAYAAQAFAAkAAAA=")
+tile_set = ExtResource("2_tiles")
+
+[node name="SpawnA" parent="World/SpawnPoints" index="0"]
+position = Vector2(-961, 274)
+
+[node name="SpawnB" parent="World/SpawnPoints" index="1"]
+position = Vector2(-217, 274)
+
+[node name="SpawnC" parent="World/SpawnPoints" index="2"]
+position = Vector2(217, 274)
+
+[node name="SpawnD" parent="World/SpawnPoints" index="3"]
+position = Vector2(713, 274)
+
+[node name="SkyLeft" parent="World/WeaponSpawnPoints" index="0"]
+position = Vector2(-558, -93)
+
+[node name="SkyMid" parent="World/WeaponSpawnPoints" index="1"]
+position = Vector2(0, -291.4)
+
+[node name="SkyRight" parent="World/WeaponSpawnPoints" index="2"]
+position = Vector2(558, -124)
+
+[node name="LeftWall" parent="World/Boundaries" index="0"]
+position = Vector2(-1117, 0)
+shape = SubResource("side")
+
+[node name="RightWall" parent="World/Boundaries" index="1"]
+position = Vector2(1117, 0)
+shape = SubResource("side")
+
+[node name="TopWall" parent="World/Boundaries" index="2"]
+position = Vector2(0, -652)
+shape = SubResource("roof")
+
+[node name="Decor" type="TileMapLayer" parent="World"]
+modulate = Color(1, 1, 1, 0.62)
+z_index = -1
+tile_map_data = PackedByteArray("AAD9//3/AQADAAkAAAACAP3/AQADAAkAABD+////AQAGAAUAAAABAP//AQAGAAUAAAD+/wAAAQAGAAcAAAABAAAAAQAGAAcAAAD+/wEAAQAGAAcAAAABAAEAAQAGAAcAAAD+/wIAAQAGAAcAAAABAAIAAQAGAAcAAAD2/wMAAQAGAAUAAAD+/wMAAQAGAAcAAAABAAMAAQAGAAcAAAAJAAMAAQAGAAUAAAD2/wQAAQAGAAcAAAD+/wQAAQAGAAcAAAABAAQAAQAGAAcAAAAJAAQAAQAGAAcAAAA=")
+tile_set = ExtResource("2_tiles")
+collision_enabled = false
+navigation_enabled = false
+
+[node name="SwapTiles" type="Node2D" parent="World"]
+script = ExtResource("6_part")
+
+[node name="SideA" type="TileMapLayer" parent="World/SwapTiles"]
+tile_map_data = PackedByteArray("AAD8//7/AQACAAoAAQD7////AQACAAoAAQD6/wAAAQACAAoAAQD5/wEAAQACAAoAAQA=")
+tile_set = ExtResource("2_tiles")
+
+[node name="SideB" type="TileMapLayer" parent="World/SwapTiles"]
+tile_map_data = PackedByteArray("AAADAP7/AQACAAoAAAAEAP//AQACAAoAAAAFAAAAAQACAAoAAAAGAAEAAQACAAoAAAD//wUAAQAFAAQAAQAAAAUAAQAFAAQAAQA=")
+tile_set = ExtResource("2_tiles")
+
+[node name="Camera2D" parent="." index="4"]
+position = Vector2(0, 31)
+zoom = Vector2(0.546, 0.546)
+
+[node name="CollisionShape2D" parent="KillZone" index="0"]
+position = Vector2(0, 627)
+shape = SubResource("kill")

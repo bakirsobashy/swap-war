@@ -1,0 +1,140 @@
+[gd_scene format=4 uid="uid://81jraep35tpu"]
+
+[ext_resource type="PackedScene" uid="uid://basearena0001" path="res://Scenes/Arenas/ArenaBase.tscn" id="1_base"]
+[ext_resource type="TileSet" uid="uid://c1y0r5e8kix61" path="res://resourses/arenas.tres" id="2_tiles"]
+[ext_resource type="Texture2D" uid="uid://bnx6a81lekr07" path="res://Assets/PNG/spritesheet_default.png" id="3_sheet"]
+[ext_resource type="Script" uid="uid://x6d0cb5wxn0r" path="res://Scripts/Components/HazardArea.gd" id="4_hazard"]
+[ext_resource type="Script" uid="uid://bchwq1tcelq5q" path="res://Scripts/Arena/SawSpin.gd" id="5_spin"]
+
+[sub_resource type="RectangleShape2D" id="side"]
+size = Vector2(64, 2046)
+
+[sub_resource type="RectangleShape2D" id="roof"]
+size = Vector2(2298, 64)
+
+[sub_resource type="RectangleShape2D" id="kill"]
+size = Vector2(3070, 200)
+
+[sub_resource type="AtlasTexture" id="tex_saw"]
+atlas = ExtResource("3_sheet")
+region = Rect2(256, 576, 64, 64)
+
+[sub_resource type="RectangleShape2D" id="saw_1_3_half"]
+size = Vector2(68.51, 37.076)
+
+[sub_resource type="RectangleShape2D" id="saw_1_half"]
+size = Vector2(52.7, 28.52)
+
+[node name="ArenaSawmill" instance=ExtResource("1_base")]
+
+[node name="TileMapLayer" parent="World" index="0"]
+tile_map_data = PackedByteArray("AAD6//7/AQACAAoAAQD7//7/AQAFAAQAAQD8//7/AQAFAAQAAQD9//7/AQAFAAQAAQD+//7/AQAFAAQAAQD///7/AQAFAAQAAQAAAP7/AQAFAAQAAQABAP7/AQAFAAQAAQACAP7/AQAFAAQAAQADAP7/AQAFAAQAAQAEAP7/AQAFAAQAAQAFAP7/AQACAAoAAAD5////AQACAAoAAQAGAP//AQACAAoAAAD4/wAAAQACAAoAAQAHAAAAAQACAAoAAAD1/wEAAQAEAAUAAAD2/wEAAQAEAAYAAAD3/wEAAQAEAAYAAAD4/wEAAQAEAAYAAAD5/wEAAQAEAAYAAAD6/wEAAQAEAAYAAAD7/wEAAQAEAAYAAAD+/wEAAQAEAAYAAAD//wEAAQAEAAYAAAAAAAEAAQAEAAYAAAABAAEAAQAEAAYAAAACAAEAAQAEAAYAAAAFAAEAAQAEAAYAAAAGAAEAAQAEAAYAAAAHAAEAAQAEAAYAAAAIAAEAAQAEAAYAAAAJAAEAAQAEAAYAAAAKAAEAAQAEAAYAAAALAAEAAQACAAoAAAD0/wIAAQAEAAUAAAD1/wIAAQAEAAUAAAAMAAIAAQACAAoAAADz/wMAAQAEAAUAAAD0/wMAAQAEAAUAAAD1/wMAAQAEAAUAAAANAAMAAQACAAoAAADy/wQAAQAEAAUAAADz/wQAAQAEAAUAAAD0/wQAAQAEAAUAAAD1/wQAAQAEAAUAAAAOAAQAAQACAAoAAADv/wUAAQAEAAYAAADw/wUAAQAEAAYAAADx/wUAAQAEAAYAAADy/wUAAQAFAAkAAADz/wUAAQAFAAkAAAD0/wUAAQAFAAkAAAD1/wUAAQAFAAkAAAD2/wUAAQAEAAYAAAD3/wUAAQAEAAYAAAD4/wUAAQAEAAYAAAD5/wUAAQAEAAYAAAD6/wUAAQAEAAYAAAD7/wUAAQAEAAYAAAD8/wUAAQAEAAYAAAD9/wUAAQAEAAYAAAD+/wUAAQAEAAYAAAD//wUAAQAEAAYAAAAAAAUAAQAEAAYAAAABAAUAAQAEAAYAAAACAAUAAQAEAAYAAAADAAUAAQAEAAYAAAAEAAUAAQAEAAYAAAAFAAUAAQAEAAYAAAAGAAUAAQAEAAYAAAAHAAUAAQAEAAYAAAAIAAUAAQAEAAYAAAAJAAUAAQAEAAYAAAAKAAUAAQAEAAYAAAALAAUAAQAEAAYAAAAMAAUAAQAEAAYAAAANAAUAAQAEAAYAAAAOAAUAAQAEAAYAAAAPAAUAAQAEAAYAAAAQAAUAAQAEAAYAAADw/wYAAQAFAAkAAADx/wYAAQAFAAkAAADy/wYAAQAFAAkAAADz/wYAAQAFAAkAAAD0/wYAAQAFAAkAAAD1/wYAAQAFAAkAAAD2/wYAAQAFAAkAAAD3/wYAAQAFAAkAAAD4/wYAAQAFAAkAAAD5/wYAAQAFAAkAAAD6/wYAAQAFAAkAAAD7/wYAAQAFAAkAAAD8/wYAAQAFAAkAAAD9/wYAAQAFAAkAAAD+/wYAAQAFAAkAAAD//wYAAQAFAAkAAAAAAAYAAQAFAAkAAAABAAYAAQAFAAkAAAACAAYAAQAFAAkAAAADAAYAAQAFAAkAAAAEAAYAAQAFAAkAAAAFAAYAAQAFAAkAAAAGAAYAAQAFAAkAAAAHAAYAAQAFAAkAAAAIAAYAAQAFAAkAAAAJAAYAAQAFAAkAAAAKAAYAAQAFAAkAAAALAAYAAQAFAAkAAAAMAAYAAQAFAAkAAAANAAYAAQAFAAkAAAAOAAYAAQAFAAkAAAAPAAYAAQAFAAkAAAA=")
+tile_set = ExtResource("2_tiles")
+
+[node name="SpawnA" parent="World/SpawnPoints" index="0"]
+position = Vector2(-961, 274)
+
+[node name="SpawnB" parent="World/SpawnPoints" index="1"]
+position = Vector2(-465, 274)
+
+[node name="SpawnC" parent="World/SpawnPoints" index="2"]
+position = Vector2(527, 274)
+
+[node name="SpawnD" parent="World/SpawnPoints" index="3"]
+position = Vector2(-527, 26)
+
+[node name="SkyLeft" parent="World/WeaponSpawnPoints" index="0"]
+position = Vector2(-558, -124)
+
+[node name="SkyMid" parent="World/WeaponSpawnPoints" index="1"]
+position = Vector2(0, -279)
+
+[node name="SkyRight" parent="World/WeaponSpawnPoints" index="2"]
+position = Vector2(589, -155)
+
+[node name="LeftWall" parent="World/Boundaries" index="0"]
+position = Vector2(-1117, 0)
+shape = SubResource("side")
+
+[node name="RightWall" parent="World/Boundaries" index="1"]
+position = Vector2(1117, 0)
+shape = SubResource("side")
+
+[node name="TopWall" parent="World/Boundaries" index="2"]
+position = Vector2(0, -652)
+shape = SubResource("roof")
+
+[node name="Decor" type="TileMapLayer" parent="World"]
+modulate = Color(1, 1, 1, 0.62)
+z_index = -1
+tile_map_data = PackedByteArray("AAD+////AQAGAAcAAAACAP//AQAGAAcAAAD+/wAAAQAGAAcAAAACAAAAAQAGAAcAAAD2/wIAAQAGAAUAAAD5/wIAAQADAAYAAAD7/wIAAQAGAAUAAAD+/wIAAQAGAAUAAAACAAIAAQAGAAUAAAAFAAIAAQAGAAUAAAAHAAIAAQADAAYAAAAKAAIAAQAGAAUAAAD2/wMAAQAGAAcAAAD4/wMAAQAEAAkAAAD7/wMAAQAGAAcAAAD+/wMAAQAGAAcAAAACAAMAAQAGAAcAAAAFAAMAAQAGAAcAAAAIAAMAAQAEAAkAAAAKAAMAAQAGAAcAAADv/wQAAQAKAAEAAAD2/wQAAQAGAAcAAAD7/wQAAQAGAAcAAAD+/wQAAQAGAAcAAAD//wQAAQAGAAAAAAAAAAQAAQAGAAAAAAABAAQAAQAGAAAAAAACAAQAAQAGAAcAAAAFAAQAAQAGAAcAAAAKAAQAAQAGAAcAAAAQAAQAAQACAAUAAAA=")
+tile_set = ExtResource("2_tiles")
+collision_enabled = false
+navigation_enabled = false
+
+[node name="Hazards" type="Node2D" parent="World"]
+
+[node name="Saw1" type="Area2D" parent="World/Hazards"]
+z_index = -1
+position = Vector2(-186, 310)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("4_hazard")
+damage = 20.0
+damage_interval = 0.5
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/Hazards/Saw1"]
+position = Vector2(0, -18.538)
+shape = SubResource("saw_1_3_half")
+
+[node name="Visual" type="Sprite2D" parent="World/Hazards/Saw1"]
+self_modulate = Color(1, 0.36, 0.33, 1)
+scale = Vector2(1.378, 1.378)
+texture = SubResource("tex_saw")
+script = ExtResource("5_spin")
+
+[node name="Saw2" type="Area2D" parent="World/Hazards"]
+z_index = -1
+position = Vector2(248, 310)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("4_hazard")
+damage = 20.0
+damage_interval = 0.5
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/Hazards/Saw2"]
+position = Vector2(0, -18.538)
+shape = SubResource("saw_1_3_half")
+
+[node name="Visual" type="Sprite2D" parent="World/Hazards/Saw2"]
+self_modulate = Color(1, 0.36, 0.33, 1)
+scale = Vector2(1.378, 1.378)
+texture = SubResource("tex_saw")
+script = ExtResource("5_spin")
+
+[node name="Saw3" type="Area2D" parent="World/Hazards"]
+z_index = -1
+position = Vector2(31, 124)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("4_hazard")
+damage = 20.0
+damage_interval = 0.5
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/Hazards/Saw3"]
+position = Vector2(0, 14.26)
+shape = SubResource("saw_1_half")
+
+[node name="Visual" type="Sprite2D" parent="World/Hazards/Saw3"]
+self_modulate = Color(1, 0.36, 0.33, 1)
+scale = Vector2(1.06, 1.06)
+texture = SubResource("tex_saw")
+script = ExtResource("5_spin")
+
+[node name="Camera2D" parent="." index="4"]
+position = Vector2(0, 31)
+zoom = Vector2(0.546, 0.546)
+
+[node name="CollisionShape2D" parent="KillZone" index="0"]
+position = Vector2(0, 627)
+shape = SubResource("kill")
