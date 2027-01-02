@@ -10,6 +10,10 @@ extends SceneTree
 ##   5. drop with a DIFFERENT weapon already overlapping the area equips that
 ##      weapon immediately (the dropped one stays on the ground)
 ##   6. drop_weapon(false) — the death path — does NOT auto-pick anything
+##   7. a weapon already lying at an unarmed fighter's feet is taken the moment
+##      its delay ends (body_entered has long fired)
+##   8. a long weapon that pokes through the wall its holder stands at comes
+##      back to the holder's side, dropped or thrown — not behind the wall
 ##
 ## NOTE: deliberately no typed references to game classes (WeaponHolder etc.)
 ## here — in `-s` script mode autoload identifiers are not registered while the
@@ -79,6 +83,53 @@ func _run() -> void:
 	holder.drop_weapon(false)
 	_check(holder.current_weapon == null, "death drop must not auto-pick a nearby weapon")
 	_check(sword_b.is_held() == false, "dropped weapon_b must stay on the ground")
+	sword.free()
+	sword_b.free()
+
+	# 7. Standing on a weapon whose delay is still running: it is taken when
+	#    the delay ends, without stepping away first.
+	actor.freeze = true                # nothing here to stand on
+	actor.global_position = Vector2.ZERO
+	var dropped: Node = (load("res://Scenes/Weapons/Sword.tscn") as PackedScene).instantiate()
+	dropped.freeze = true
+	dropped._pickup_allowed_at_msec = root.get_node("/root/MatchClock").now_msec() + 300
+	root.add_child(dropped)
+	dropped.global_position = Vector2.ZERO
+	for i in 6:
+		await physics_frame
+	_check(holder.current_weapon == null, "a weapon at our feet waits for its pickup delay")
+	for i in 40:
+		await physics_frame
+	_check(holder.current_weapon == dropped, "and is taken the moment the delay ends")
+	holder.drop_weapon(false)
+	dropped.free()
+
+	# 8. A wall 30 px to the right, and the Pole's middle behind it.
+	var wall := StaticBody2D.new()
+	wall.collision_layer = 1
+	var shape := CollisionShape2D.new()
+	shape.shape = RectangleShape2D.new()
+	shape.shape.size = Vector2(64.0, 600.0)
+	wall.add_child(shape)
+	root.add_child(wall)
+	wall.global_position = Vector2(62.0, 0.0)
+	await physics_frame
+	await physics_frame
+	for way in ["dropped", "thrown"]:
+		var pole: Node = (load("res://Scenes/Weapons/Pole.tscn") as PackedScene).instantiate()
+		root.add_child(pole)
+		holder._equip_weapon(pole)
+		actor.aim_direction = Vector2.RIGHT
+		pole.global_position = Vector2(112.0, 0.0)
+		if way == "dropped":
+			holder.drop_weapon(false)
+		else:
+			holder.throw_weapon()
+		for i in 12:
+			await physics_frame
+		_check(not pole.is_held() and pole.global_position.x < 30.0,
+				"a Pole %s through a wall stays on this side (x %d)" % [way, pole.global_position.x])
+		pole.free()
 
 	var verdict := "ALL PASS"
 	if _fails > 0:

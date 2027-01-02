@@ -49,12 +49,22 @@ const AIR_MAX_TIME := 1.4         # airborne sanity bound (legit falls < 1.1 s)
 const AIR_BELIEVE_TIME := 0.15    # liftoff contact tail: "grounded" this soon after a commit is not a landing
 const AIR_DRIFT_GAIN := 64.0      # drift input = (target - x) / gain
 const AIR_BRAKE_DIST := 32.0      # brake when about to overshoot the target
+const LEAP_SAMPLE := 31.0         # px between looks at what a jump passes over
+const HIGH_ABOVE := 24.0          # feet this far above a floor: falling onto it
+const POP_SPEED := 100.0          # going up this fast without a jump: popped up
+const AIR_DECEL := 450.0          # braking in the air (measured ~500)
+const LAND_INSET := 48.0          # how far from that floor's ends to come down
 const STUCK_TIME := 0.75
 const STUCK_EPS := 10.0           # target-distance improvement that resets the clock
 const EDGE_MAX_ATTEMPTS := 2
 const BLACKLIST_SECONDS := 3.0
 const RECOVER_MAX_TIME := 3.0
 const FEET_DOWN := 31.0            # capsule bottom below the body origin
+const DOCK_WAIT_BACK := 44.0      # wait for a moving platform this far from the edge
+const DOCK_STAY_MIN := 0.35       # it leaves sooner than this: don't step on or off
+const RIDE_EDGE_PAD := 14.0
+const HOLD_TOL := 20.0            # _hold: close enough, stand still
+const HOLD_SETTLE_SPEED := 60.0   # _hold: slower than this friction does the rest
 const NO_CELL := Vector2i(9999, 9999)
 
 const PHASE_IDLE := &"idle"
@@ -77,6 +87,7 @@ var _route = null                 # graph Route, or null when no goal is active
 var _route_index := 0             # index of the pending edge (== size: final)
 var _dest_x := 0.0
 var _dest_platform := -1
+var _dest_offset := 0.0           # dest x from the middle, for a destination that moves
 var _dest_pos := Vector2(INF, INF)  # clamped dest point on its platform
 var _status: StringName = STATUS_IDLE
 var _phase: StringName = PHASE_IDLE
@@ -86,10 +97,13 @@ var _edge_attempts := 0
 var _edge_committed := false      # a jump/drop was asserted for the pending edge
 var _air_time := 0.0
 var _air_target := 0.0           # drift target while airborne
+var _leap_target := NAN          # a jump over a pit or spikes comes down here (NAN = none)
+var _leap_started := 0.0         # clock seconds
 var _backoff_x := NAN            # active run-up retry point (NAN = none)
 var _stuck_clock := 0.0
 var _stuck_best := INF
 var _stuck_count := 0
+var _hopping := false            # the stuck clock's little jump, not a move
 var _recover_clock := 0.0
 var _banned: Dictionary = {}      # Vector2i(from, to) -> expiry (clock seconds)
 var _clock := 0.0                 # monotonic accumulated delta
@@ -127,6 +141,8 @@ func cancel() -> void:
 	_reset_goal()
 
 func on_respawn() -> void:
+	_leap_target = NAN
+	_hopping = false
 	_reset_goal()
 	_banned.clear()
 
@@ -145,6 +161,21 @@ func replan_soon() -> void:
 ## jump costs so a cautious profile takes the long safe way around.
 func set_risk_weight(w: float) -> void:
 	_risk_weight = maxf(w, 0.1)
+
+## True while the route itself is on its way over the edge on this side: a
+## run-up, a step down, a walk onto the next floor. Waiting for a raft is not.
+func is_crossing_edge(side: float) -> bool:
+	if _status != STATUS_MOVING or _phase != PHASE_APPROACH or not is_nan(_backoff_x):
+		return false
+	var e = _pending_edge()
+	if e == null:
+		return false
+	match String(e.type):
+		"walk", "jump_across":
+			return signf(e.land_x - _actor_x()) == side
+		"drop_down":
+			return String(e.method) == "walk_off" and _drop_dir(e) == side
+	return false
 
 ## The baked graph this executor runs on (null before the first set_graph) —
 ## the decision layer (Sensors platform ids, Retreat refuge scoring, Patrol
@@ -191,6 +222,7 @@ func plan_to(pos: Vector2) -> StringName:
 			same_edge = true
 	_dest_x = dx
 	_dest_platform = dest_id
+	_dest_offset = dx - dest.center()
 	_dest_pos = Vector2(dx, dest.y_top)
 	_route = r
 	_route_index = 0
@@ -198,7 +230,7 @@ func plan_to(pos: Vector2) -> StringName:
 		_edge_attempts = 0
 		_stuck_count = 0
 		_recover_clock = 0.0
-	_reset_stuck()
+	_restart_stuck_clock()
 	_replan_asap = false
 	_graph_revision = _graph.revision
 	_set_status(STATUS_MOVING)
@@ -210,6 +242,7 @@ func update(delta: float) -> void:
 	_move = 0.0
 	_jump = false
 	_drop = false
+	_watch_leap()
 	if _status != STATUS_MOVING:
 		return
 	if _graph == null or _route == null:
@@ -217,11 +250,14 @@ func update(delta: float) -> void:
 		_write_inputs()
 		return
 	if _graph.revision != _graph_revision or _replan_asap:
+		if _graph.revision != _graph_revision:
+			_banned.clear()           # they name platforms of the old layout
 		_replan_asap = false
 		_replan()
 		if _status != STATUS_MOVING:
 			_write_inputs()
 			return
+	_follow_moving_dest()
 	var grounded := _is_grounded_now()
 	match _phase:
 		PHASE_APPROACH:
@@ -259,6 +295,12 @@ func _update_approach(delta: float, grounded: bool) -> void:
 
 	if e == null:
 		_update_final(delta)
+		return
+	if e.type == &"board":
+		_approach_board(e)
+		return
+	if e.type == &"alight":
+		_approach_alight(e)
 		return
 	var stuck_target := _target_x_for(e)
 	if not is_nan(_backoff_x):
@@ -321,15 +363,22 @@ func _approach_jump_across(e, grounded: bool) -> void:
 	var vx := _actor_vx()
 	if not is_nan(_backoff_x):
 		# Re-run: retreat behind the launch point, then attack the window again.
-		_move = _steer(_backoff_x, false)
-		if absf(x - _backoff_x) <= 8.0 and absf(vx) < 50.0:
+		_move = _hold(_backoff_x, 0.0)
+		if absf(x - _backoff_x) <= HOLD_TOL and absf(vx) < 50.0:
 			_backoff_x = NAN
+			_restart_stuck_clock()
 		return
-	var in_window: bool = (x - e.launch_x) * dir >= -RUNUP_SLACK \
-			and (guard_x - x) * dir >= 0.0
-	if grounded and in_window and absf(vx) >= JUMP_SPEED_MIN and signf(vx) == dir:
+	var fast_enough := vx * dir >= JUMP_SPEED_MIN
+	var before_window: bool = (x - e.launch_x) * dir < -RUNUP_SLACK
+	var in_window: bool = not before_window and (guard_x - x) * dir >= 0.0
+	if grounded and in_window and fast_enough:
 		_jump = true
 		_commit_air(e.land_x)
+		return
+	if fast_enough and before_window:
+		# This run-up will work. At full speed the stop-line below reaches back
+		# past the whole window, so it must not judge the run yet.
+		_move = dir
 		return
 	# Stop-line guard: fire early enough that the coast — braking distance at
 	# the current speed — still stops the center short of guard_x. A raw
@@ -344,6 +393,7 @@ func _approach_jump_across(e, grounded: bool) -> void:
 			_replan()
 		else:
 			_backoff_x = e.launch_x - dir * BACKOFF_DIST
+			_restart_stuck_clock()
 		return
 	_move = dir  # full run at the edge — speed builds through the window
 
@@ -358,6 +408,44 @@ func _approach_drop(e) -> void:
 	if absf(_actor_x() - e.launch_x) <= DROP_COMMIT_TOL:
 		_drop = true
 		_commit_air(e.land_x)
+
+## Wait a step back from the edge until the moving platform is in, then walk
+## on. Standing still here is the plan, so no stuck clock runs.
+func _approach_board(e) -> void:
+	var dir := signf(e.land_x - e.launch_x)
+	if e.mover.is_docked(e.dock, DOCK_STAY_MIN):
+		_move = dir
+	else:
+		_move = _hold(e.launch_x - dir * DOCK_WAIT_BACK, 0.0)
+
+## Ride in the middle until the platform is at the stop, then walk off.
+func _approach_alight(e) -> void:
+	if e.mover.is_docked(e.dock, DOCK_STAY_MIN):
+		_move = signf(e.land_x - e.launch_x)
+	else:
+		_move = _hold(_graph.platforms[e.from_id].center(), e.mover.get_speed_x())
+
+## Go to `x` (on ground moving at `ground_speed`) and stand there, with a pit or
+## water close by: full brakes the moment the run would carry past it, no input
+## once there — then friction holds the actor on the spot.
+func _hold(x: float, ground_speed: float) -> float:
+	var off := x - _actor_x()
+	var speed := _actor_vx() - ground_speed
+	if speed * off < 0.0 and absf(speed) > HOLD_SETTLE_SPEED:
+		return signf(off)
+	if speed * speed / (2.0 * BRAKE_DECEL) > absf(off) and absf(speed) > HOLD_SETTLE_SPEED:
+		return -signf(speed)
+	return 0.0 if absf(off) <= HOLD_TOL else clampf(off / STEER_GAIN, -1.0, 1.0)
+
+## A destination on a moving platform travels with it.
+func _follow_moving_dest() -> void:
+	if _dest_platform < 0 or _dest_platform >= _graph.platforms.size():
+		return
+	var P = _graph.platforms[_dest_platform]
+	if P.mover == null:
+		return
+	_dest_x = clampf(P.center() + _dest_offset, P.x_min + RIDE_EDGE_PAD, P.x_max - RIDE_EDGE_PAD)
+	_dest_pos = Vector2(_dest_x, P.y_top)
 
 func _update_final(delta: float) -> void:
 	if absf(_dest_x - _actor_x()) <= ARRIVE_TOL:
@@ -396,6 +484,7 @@ func _update_airborne(delta: float, grounded: bool) -> void:
 
 func _on_landed() -> void:
 	_air_time = 0.0
+	_hopping = false
 	var loc := _localize_now()
 	var j: int = _route.platform_ids.find(loc)
 	if j > _route_index:
@@ -461,15 +550,37 @@ func _advance_to(j: int) -> void:
 	_edge_committed = false
 	_backoff_x = NAN
 	_stuck_count = 0
-	_reset_stuck()
+	_restart_stuck_clock()
 
 func _commit_air(target: float) -> void:
 	_edge_committed = true
+	_hopping = false
 	_air_time = 0.0
 	_air_target = target
 	_phase = PHASE_AIRBORNE
 	_stuck_count = 0
-	_reset_stuck()
+	_restart_stuck_clock()
+	_leap_target = target if _is_over_danger(target) else NAN
+	_leap_started = _clock
+
+## True when the way from here to `target` passes over a pit or spikes.
+func _is_over_danger(target: float) -> bool:
+	var feet := _feet_pos()
+	var steps := ceili(absf(target - feet.x) / LEAP_SAMPLE)
+	for i in range(1, steps + 1):
+		var below: int = _graph.platform_below(
+				Vector2(lerpf(feet.x, target, float(i) / steps), feet.y))
+		if below < 0 or bool(_graph.platforms[below].hazardous):
+			return true
+	return false
+
+## A leap is over once the actor stands again.
+func _watch_leap() -> void:
+	if is_nan(_leap_target):
+		return
+	var flown := _clock - _leap_started
+	if flown > AIR_MAX_TIME or (flown > AIR_BELIEVE_TIME and _is_grounded_now()):
+		_leap_target = NAN
 
 func _enter_phase_by_ground() -> void:
 	_edge_committed = false
@@ -478,7 +589,9 @@ func _enter_phase_by_ground() -> void:
 	if _is_grounded_now():
 		_phase = PHASE_APPROACH
 	else:
-		_air_target = _air_aim_x()
+		# A new plan in the middle of a leap may lead back the other way, and
+		# turning round up here means falling in: land first.
+		_air_target = _air_aim_x() if is_nan(_leap_target) else _leap_target
 		_phase = PHASE_AIRBORNE
 
 func _off_route(loc: int) -> void:
@@ -511,6 +624,11 @@ func _replan() -> void:
 		_finish(STATUS_FAILED)
 		return
 	_dest_platform = dest_id
+	# Its floor may have shrunk under it (Swap Stairs' bridge): stay on it.
+	var dest = _graph.platforms[dest_id]
+	_dest_x = clampf(_dest_x, dest.x_min, dest.x_max)
+	_dest_offset = _dest_x - dest.center()
+	_dest_pos = Vector2(_dest_x, dest.y_top)
 	if here >= 0 and here < _graph.platforms.size() \
 			and not _graph.platforms[here].contains_x(_actor_x()):
 		_recover_clock = 0.0
@@ -524,7 +642,7 @@ func _replan() -> void:
 	_route_index = 0
 	_edge_attempts = 0
 	_stuck_count = 0
-	_reset_stuck()
+	_restart_stuck_clock()
 	_recover_clock = 0.0
 	_graph_revision = _graph.revision
 	_set_status(STATUS_MOVING)
@@ -534,7 +652,7 @@ func _route_from(here: int, dest_id: int, dx: float):
 	if here < 0 or here >= _graph.platforms.size():
 		return null
 	_prune_bans()
-	return _graph.route(here, dest_id, dx, _risk_weight, _active_bans())
+	return _graph.route(here, dest_id, dx, _risk_weight, _active_bans(), _actor_x())
 
 ## No progress toward the phase target for STUCK_TIME. Occurrence 1 pops a
 ## micro-jump (lips, small debris); occurrence 2 escalates: under-geometry
@@ -554,6 +672,7 @@ func _run_stuck(delta: float, target: float) -> bool:
 	_stuck_count += 1
 	if _stuck_count == 1:
 		_jump = true
+		_hopping = true
 		return false
 	_stuck_count = 0
 	var loc := _localize_now()
@@ -572,7 +691,7 @@ func _run_stuck(delta: float, target: float) -> bool:
 		_finish(STATUS_FAILED)
 	return true
 
-func _reset_stuck() -> void:
+func _restart_stuck_clock() -> void:
 	_stuck_best = INF
 	_stuck_clock = 0.0
 
@@ -603,6 +722,26 @@ func _air_aim_x() -> float:
 	var e = _pending_edge()
 	if e == null:
 		return _dest_x
+	# A hop while waiting for a moving platform: back to the floor, or to the
+	# middle of the platform — never out over the water.
+	if e.type == &"board" and not e.mover.is_docked(e.dock, DOCK_STAY_MIN):
+		return e.launch_x - signf(e.land_x - e.launch_x) * DOCK_WAIT_BACK
+	if e.type == &"alight" and not e.mover.is_docked(e.dock, DOCK_STAY_MIN):
+		return _graph.platforms[e.from_id].center()
+	# Over the floor a jump or drop starts from, but not on that move: it hops,
+	# a hit popped it up, or its stairs just went away. Come down on that floor
+	# first, if there is room to stop.
+	var from = _graph.platforms[e.from_id]
+	var feet := _feet_pos()
+	var popped: bool = _hopping or _actor.linear_velocity.y < -POP_SPEED \
+			or from.y_top - feet.y > HIGH_ABOVE
+	if e.type != &"walk" and popped and _graph.platform_below(feet) == e.from_id:
+		var vx := _actor_vx()
+		var room: float = from.x_max - feet.x if vx > 0.0 else feet.x - from.x_min
+		if vx * vx / (2.0 * AIR_DECEL) < room:
+			var inset: float = minf(LAND_INSET, from.width() * 0.5)
+			return clampf(_target_x_for(e) if _hopping else feet.x,
+					from.x_min + inset, from.x_max - inset)
 	return e.land_x
 
 func _target_x_for(e) -> float:
@@ -630,11 +769,9 @@ func _drop_dir(e) -> float:
 ## 45° faces (~693 px/s² along-slope) and a tapered input loses to it.
 func _slope_mode(e) -> bool:
 	var here: int = _route.platform_ids[_route_index]
-	if _graph.platforms[here].kind == &"one_way":
+	if _graph.platforms[here].ascend != 0:
 		return true
-	if e != null and _graph.platforms[e.to_id].kind == &"one_way":
-		return true
-	return false
+	return e != null and _graph.platforms[e.to_id].ascend != 0
 
 func _steer(target: float, slope: bool) -> float:
 	var d := target - _actor_x()

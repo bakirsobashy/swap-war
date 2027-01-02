@@ -4,18 +4,19 @@ extends SceneTree
 ##
 ## Route assertions are derived from the VERIFIED step-1 bake-probe dumps of
 ## the placeholder arenas (re-derive when the arenas are finalized):
-##   - Pit FloorWest -> StairTop: the slope-side rule removed the phantom
-##     high-side walks, so the route is one 64px jump_up onto rampA plus three
-##     vertex-matched slope walks — step-by-step, never a floor->top leap —
-##     total cost 280 (250 + 3 walks).
+##   - Pit FloorWest -> StairTop: out under the ramp's foot and up the whole
+##     staircase, five walks — step-by-step, never a floor->top leap — cost 50.
 ##   - Pit FloorWest -> FloorEast: the only connector east is RightBlock, so
-##     the route is jump_up (250), walk (10), jump_up (250), drop (52) — 562.
+##     the route is walk (10), jump_up (250), drop (52) — 312.
 ##   - Same-platform: zero edges, dest_x honored / clamped into the platform.
 ##   - Unreachable target (sky ledge, no in-edges): null + has_path false,
 ##     no crash.
-##   - banned_edges: blacklisting FloorWest's sole east edge (the rampA
-##     jump_up) kills the route; [from,to] pairs and Edge objects both work.
+##   - banned_edges: blacklisting FloorWest's two ways east (the walk out
+##     under the ramp, the jump_up onto it) kills the route; [from,to] pairs
+##     and Edge objects both work.
 ##   - risk_weight scales jump costs but not walk/drop costs.
+##   - from_x: with the actor's place known, the walks between the moves count
+##     too — the near way down wins, whichever side it is on.
 ##   - Hazards with the spike strip registered: FloorEast -> StairTop never
 ##     touches the hazardous segment, jumps the strip exactly once, and the
 ##     jump cost (179.6) beats walking through (212).
@@ -88,7 +89,7 @@ func _probe_pit(baker) -> void:
 	print("\n=== A* routes: ArenaPit ===")
 	var inst = await _instantiate("res://Scenes/Arenas/ArenaPit.tscn")
 	var graph = baker.bake(inst)
-	var fw = _find_platform(graph, -768.0, 128.0, 128.0, "solid")
+	var fw = _find_platform(graph, -768.0, 192.0, 128.0, "solid")
 	var ra = _find_platform(graph, 128.0, 192.0, 64.0, "one_way")
 	var rb = _find_platform(graph, 64.0, 128.0, 0.0, "one_way")
 	var lip = _find_platform(graph, 0.0, 64.0, -64.0, "one_way")
@@ -110,37 +111,40 @@ func _probe_pit(baker) -> void:
 	var loc_air: int = graph.localize(Vector2(-160.0, -200.0), false, Vector2i(9999, 9999))
 	_check(loc_air == top.id, "Pit: airborne localize -> StairTop")
 
-	# Stair climb: one 64px jump_up onto the first ramp (the slope-side rule
-	# removed the phantom high-side walks), then three vertex-matched slope
-	# walks — step-by-step, never a floor->top leap (250 + 3*10 = 280).
+	# Stair climb: out under the ramp's foot, then up step by step, all walks.
 	var up = graph.route(fw.id, top.id, -160.0)
 	_print_route("FloorWest->StairTop", up)
 	_check_shape(graph, up, fw.id, top.id, "Pit: route shape FloorWest->StairTop")
-	var jump_steps := 0
-	var step_up_ok := false
-	if up != null:
-		for e in up.edges:
-			if String(e.type) != "walk":
-				jump_steps += 1
-		step_up_ok = up.edges.size() > 0 and String(up.edges[0].type) == "jump_up" \
-				and absf(up.edges[0].dy + 64.0) < 0.5
-	_check(up != null and up.platform_ids == [fw.id, ra.id, rb.id, lip.id, top.id],
-			"Pit: stair route is fw-(jump_up)->rampA->rampB->lip->top")
-	_check(jump_steps == 1 and step_up_ok,
-			"Pit: stair climb = one 64px jump_up onto rampA + 3 walks")
-	_check(up != null and absf(up.total_cost(1.0) - 280.0) < 0.01,
-			"Pit: stair route cost 280 (250 jump_up + 3 walks)")
+	_check(up != null and up.platform_ids == [fw.id, fm.id, ra.id, rb.id, lip.id, top.id],
+			"Pit: stair route is fw->FloorMid->rampA->rampB->lip->top")
+	_check(up != null and up.edges.all(func(e): return String(e.type) == "walk"),
+			"Pit: the stairs are climbed without a jump")
+	_check(up != null and absf(up.total_cost(1.0) - 50.0) < 0.01,
+			"Pit: stair route cost 50 (5 walks)")
 
-	# Cross-arena: the only connector east is RightBlock (250 + 10 + 250 + 52).
+	# Cross-arena: the only connector east is RightBlock (10 + 250 + 52).
 	var east = graph.route(fw.id, fe.id, 654.0)
 	_print_route("FloorWest->FloorEast", east)
 	_check_shape(graph, east, fw.id, fe.id, "Pit: route shape FloorWest->FloorEast")
-	_check(east != null and east.platform_ids == [fw.id, ra.id, fm.id, block.id, fe.id],
-			"Pit: east route crosses via rampA->FloorMid->RightBlock")
-	_check(east != null and absf(east.total_cost(1.0) - 562.0) < 0.5,
-			"Pit: east route cost 562")
+	_check(east != null and east.platform_ids == [fw.id, fm.id, block.id, fe.id],
+			"Pit: east route crosses via FloorMid->RightBlock")
+	_check(east != null and absf(east.total_cost(1.0) - 312.0) < 0.5,
+			"Pit: east route cost 312")
 	_check(east != null and absf(east.dest_x - 654.0) < 0.01,
 			"Pit: dest_x honored inside target platform")
+
+	# The actor's own place decides between two ways down from the stair top:
+	# off its west end, or down the stairs on the east.
+	var near_west = graph.route(top.id, fw.id, -400.0, 1.0, [], -300.0)
+	var near_east = graph.route(top.id, fw.id, 60.0, 1.0, [], -20.0)
+	_print_route("StairTop->FloorWest from the west end", near_west)
+	_print_route("StairTop->FloorWest from the east end", near_east)
+	_check(near_west != null and near_west.edges.size() == 1 \
+			and absf(near_west.edges[0].launch_x + 320.0) < 0.5,
+			"Pit: from the top's west end the drop beside it wins")
+	_check(near_east != null and near_east.platform_ids.size() > 1 \
+			and near_east.platform_ids[1] == lip.id,
+			"Pit: from the top's east end the stairs win")
 
 	# Same-platform: zero edges, dest_x kept / clamped.
 	var same = graph.route(fw.id, fw.id, -270.0)
@@ -148,7 +152,7 @@ func _probe_pit(baker) -> void:
 			and absf(same.dest_x - (-270.0)) < 0.01,
 			"Pit: same-platform route has no edges and keeps dest_x")
 	var clamped = graph.route(fw.id, fw.id, 5000.0)
-	_check(clamped != null and absf(clamped.dest_x - 128.0) < 0.01,
+	_check(clamped != null and absf(clamped.dest_x - 192.0) < 0.01,
 			"Pit: out-of-range dest_x clamped into the platform")
 
 	# Unreachable: sky ledges have no in-edges.
@@ -160,17 +164,19 @@ func _probe_pit(baker) -> void:
 	_check(graph.route(-5, fw.id, 0.0) == null and graph.route(0, 999, 0.0) == null,
 			"Pit: invalid ids return null without crash")
 
-	# Blacklist: FloorWest's ONLY east edge is the rampA jump_up.
-	var banned: Array = [[fw.id, ra.id]]
+	# Blacklist: FloorWest has two ways east, out under the ramp and onto it.
+	var banned: Array = [[fw.id, fm.id]]
+	var detour = graph.route(fw.id, fm.id, 384.0, 1.0, banned)
+	_check(detour != null and detour.platform_ids == [fw.id, ra.id, fm.id],
+			"Pit: with the walk banned the route goes over the ramp")
+	banned.append([fw.id, ra.id])
 	_check(graph.route(fw.id, fm.id, 384.0, 1.0, banned) == null,
-			"Pit: banning the sole east edge kills the route")
+			"Pit: banning both east edges kills the route")
 	_check(graph.route(fw.id, fm.id, 384.0) != null,
 			"Pit: unbanned query still routes")
 
 	# Edge-object form: ban the FloorMid->RightBlock jump_up (the only way
-	# east onto RightBlock), same Edge instance the graph holds. The route now
-	# holds TWO jump_ups (FloorWest->rampA is one too); the loop picks the
-	# last, which is the block step.
+	# east onto RightBlock), same Edge instance the graph holds.
 	var jump = null
 	if east != null:
 		for e in east.edges:
@@ -180,12 +186,12 @@ func _probe_pit(baker) -> void:
 	_check(jump != null and graph.route(fw.id, fe.id, 654.0, 1.0, [jump]) == null,
 			"Pit: banning the Edge object kills the route (object form)")
 
-	# risk_weight doubles each jump_up's distance term only:
-	# (12+128)*1.5*2 + 40 = 460 per jump -> 460 + 10 + 460 + 52 = 982.
+	# risk_weight doubles the jump_up's distance term only:
+	# (12+128)*1.5*2 + 40 = 460 -> 10 + 460 + 52 = 522.
 	var risky = graph.route(fw.id, fe.id, 654.0, 2.0)
 	_print_route("FloorWest->FloorEast (risk 2)", risky)
-	_check(risky != null and absf(risky.total_cost(2.0) - 982.0) < 0.5,
-			"Pit: risk weight 2 scales jump costs (460+10+460+52)")
+	_check(risky != null and absf(risky.total_cost(2.0) - 522.0) < 0.5,
+			"Pit: risk weight 2 scales jump costs (10+460+52)")
 
 	inst.queue_free()
 	await physics_frame

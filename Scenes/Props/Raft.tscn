@@ -1,0 +1,49 @@
+[gd_scene format=3 uid="uid://2trjjudfvxpt"]
+
+[ext_resource type="Script" uid="uid://tnjmlqmyjujo" path="res://Scripts/Arena/MovingPlatform.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://bnx6a81lekr07" path="res://Assets/PNG/spritesheet_default.png" id="2_sheet"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_deck"]
+size = Vector2(186, 62)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_plank"]
+atlas = ExtResource("2_sheet")
+region = Rect2(320, 256, 64, 64)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_barrel"]
+atlas = ExtResource("2_sheet")
+region = Rect2(64, 576, 64, 64)
+
+[node name="Raft" type="AnimatableBody2D"]
+collision_mask = 0
+script = ExtResource("1_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_deck")
+one_way_collision = true
+
+[node name="BarrelLeft" type="Sprite2D" parent="."]
+position = Vector2(-62, 14)
+scale = Vector2(0.8, 0.8)
+texture = SubResource("AtlasTexture_barrel")
+
+[node name="BarrelMid" type="Sprite2D" parent="."]
+position = Vector2(0, 14)
+scale = Vector2(0.8, 0.8)
+texture = SubResource("AtlasTexture_barrel")
+
+[node name="BarrelRight" type="Sprite2D" parent="."]
+position = Vector2(62, 14)
+scale = Vector2(0.8, 0.8)
+texture = SubResource("AtlasTexture_barrel")
+
+[node name="PlankLeft" type="Sprite2D" parent="."]
+position = Vector2(-62, 0)
+texture = SubResource("AtlasTexture_plank")
+
+[node name="PlankMid" type="Sprite2D" parent="."]
+texture = SubResource("AtlasTexture_plank")
+
+[node name="PlankRight" type="Sprite2D" parent="."]
+position = Vector2(62, 0)
+texture = SubResource("AtlasTexture_plank")

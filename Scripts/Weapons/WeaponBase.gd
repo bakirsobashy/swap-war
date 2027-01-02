@@ -231,6 +231,7 @@ func throw(aim: Vector2) -> void:
 
 
 func _do_throw(velocity: Vector2, spin: float, dir: Vector2) -> void:
+	_bring_back_through_wall(_thrown_by)
 	global_position += dir * THROW_RELEASE_OFFSET
 	freeze = false
 	lock_rotation = false
@@ -361,6 +362,7 @@ func drop() -> void:
 
 
 func _do_drop(holder: RigidBody2D, throw_velocity: Vector2) -> void:
+	_bring_back_through_wall(holder)
 	if is_instance_valid(holder):
 		remove_collision_exception_with(holder)
 
@@ -373,6 +375,17 @@ func _do_drop(holder: RigidBody2D, throw_velocity: Vector2) -> void:
 	lock_rotation = false
 	linear_velocity = throw_velocity
 	angular_velocity = _target_facing * -2.0
+
+
+## A long weapon pokes through the wall its holder stands at. Let go there, it
+## would land behind the wall, where nobody can fetch it.
+func _bring_back_through_wall(holder) -> void:
+	if not is_instance_valid(holder) or not is_inside_tree():
+		return
+	var ray := PhysicsRayQueryParameters2D.create(
+			holder.global_position, global_position, CollisionConfig.LAYER_WORLD)
+	if not get_world_2d().direct_space_state.intersect_ray(ray).is_empty():
+		global_position = holder.global_position
 
 
 func set_facing(facing: float) -> void:

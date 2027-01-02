@@ -18,7 +18,7 @@ $probes = @(
 	"menu_probe", "swap_preview_probe", "audio_probe", "melee_swing_probe", "hit_feel_probe",
 	"swap_fx_probe", "motion_fx_probe", "weapon_fx_probe", "hazard_fx_probe", "hat_probe",
 	"weapon_roster_probe", "throw_probe", "bow_probe", "staff_hammer_probe", "match_soak_probe", "team_symbol_probe", "gamepad_probe", "music_credits_probe",
-	"arena_probe", "match_clock_probe"
+	"arena_probe", "match_clock_probe", "map_reach_probe", "moving_parts_probe", "stairs_edges_probe"
 )
 
 $root = Split-Path -Parent $PSScriptRoot

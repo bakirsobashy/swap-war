@@ -4,8 +4,8 @@ extends SceneTree
 ##
 ##   A. Nothing plays before a scene asks (no boot track).
 ##   B. The main menu plays the menu track, looping.
-##   C. Every arena has its own track that loads, none is the menu's, no two
-##      arenas share one.
+##   C. Every arena has a track that loads, never the menu's, and every match
+##      track is used (there are three, so arenas share them).
 ##   D. A match crossfades to the arena's track: the menu's fades out and is
 ##      freed, the new one fades in to full; Play Again keeps the same track
 ##      playing (same player, not restarted).
@@ -102,8 +102,13 @@ func _probe() -> void:
 		var path: String = arenas.get_music_for_path(entry["path"])
 		all_ok = all_ok and not path.is_empty() and load(path) is AudioStream and path != audio.MENU_MUSIC_PATH
 		seen[path] = true
-	_check(all_ok and seen.size() == arenas.ARENAS.size(),
-			"C: every arena has its own track, none the menu's (%d tracks)" % seen.size())
+	_check(all_ok, "C: every arena has a track that loads, none the menu's")
+	var unused: Array = []
+	for file in DirAccess.get_files_at("res://Assets/audio/music"):
+		var track: String = "res://Assets/audio/music/" + file.trim_suffix(".import")
+		if track.get_extension() == "ogg" and track != audio.MENU_MUSIC_PATH and not seen.has(track):
+			unused.append(track.get_file())
+	_check(unused.is_empty(), "C: every match track is used (%d of them) %s" % [seen.size(), unused])
 
 	print("\n=== D: crossfade into a match ===")
 	change_scene_to_file("res://Scenes/Arenas/ArenaPit.tscn")

@@ -42,6 +42,20 @@ const LOS_BLOCKED_TIME := 0.4
 ## 0.88/tick at 60 tps carries ~0.12 s of travel, plus one tick of input lag).
 const LEDGE_SLACK := 10.0
 const LEDGE_COAST := 0.14
+## Edge reflex (_mind_the_edge). Above COAST_SPEED letting go brakes harder than
+## pushing back (friction takes a share of the speed every tick), coasting
+## COAST_SECONDS x the speed it sheds; below it pushing back does (EDGE_BRAKE,
+## px/s², measured ~1300). Slower than EDGE_CALM the body stops by itself.
+## Too late for all that, it jumps: LEAP_SECONDS in the air, for a floor at most
+## LEAP_RISE above or LEAP_DROP below this one, landing LEAP_INSET in from its end.
+const EDGE_CALM := 40.0
+const COAST_SPEED := 165.0
+const COAST_SECONDS := 0.122
+const EDGE_BRAKE := 1200.0
+const LEAP_SECONDS := 0.8
+const LEAP_RISE := 40.0
+const LEAP_DROP := 260.0
+const LEAP_INSET := 31.0
 ## A threat this far above/below us can be passed under or over freely
 ## (is_past_threat).
 const CROSS_LEVEL_BAND := 128.0
@@ -124,6 +138,9 @@ var _nav_plan_pos := Vector2(INF, INF)
 ## Seconds an armed AI must fight before it may retreat again. Set when a
 ## Retreat times out: nothing heals, so a low-HP AI used to flee forever.
 var retreat_lockout: float = 0.0
+var _escape_blocked: float = 0.0   # seconds of pushing against a wall while escaping spikes
+var _escape_hop_dir: float = 0.0   # hopping over that wall, this way (0 = not)
+var _leap_x: float = NAN           # jumped for a floor across a pit, to land here (NAN = not)
 
 
 func _ready() -> void:
@@ -158,6 +175,8 @@ func _physics_process(delta: float) -> void:
 	# Detect respawn: Health disables process_mode on death and restores it later.
 	if _was_dead and actor.process_mode != Node.PROCESS_MODE_DISABLED:
 		_was_dead = false
+		_escape_hop_dir = 0.0
+		_leap_x = NAN
 		sensors.invalidate_targets()
 		machine.transition_to("Idle")
 		_nav_plan_pos = Vector2(INF, INF)
@@ -195,12 +214,15 @@ func _physics_process(delta: float) -> void:
 	if sensors.in_hazard and sensors.hazard_escape_dir != 0.0:
 		if nav_executor != null:
 			nav_executor.notify_hazard()
-		move_direction = sensors.hazard_escape_dir
-		wants_jump = false
-		wants_drop = false
-		wants_attack = false
-		wants_throw = false
-		bow_release_ok = false
+		_escape(sensors.hazard_escape_dir, delta)
+	elif _escape_hop_dir != 0.0:
+		# On the way out of the spikes: no other plan may turn it back in.
+		if actor.is_grounded():
+			_escape_hop_dir = 0.0
+		else:
+			_escape(_escape_hop_dir, 0.0)
+	else:
+		_mind_the_edge()
 
 	# A draw nobody chose to loose this tick is cancelled, not fired.
 	if charged_armed() and not wants_attack and not bow_release_ok:
@@ -210,6 +232,85 @@ func _physics_process(delta: float) -> void:
 
 	_publish_facing()
 	_publish_aim()
+
+
+## Out of the spikes this way, every other input silent. Sunken spikes have
+## walls: pushing against one gets nowhere, so hop over it (only once landed:
+## a jump on the way down comes out too low).
+func _escape(dir: float, delta: float) -> void:
+	move_direction = dir
+	_escape_blocked = _escape_blocked + delta if absf(actor.linear_velocity.x) < 30.0 else 0.0
+	wants_jump = delta > 0.0 and _escape_blocked > 0.1 and actor.linear_velocity.y < 30.0
+	if wants_jump:
+		_escape_hop_dir = dir
+	wants_drop = false
+	wants_attack = false
+	wants_throw = false
+	bow_release_ok = false
+
+
+## The last word next to a pit or spikes. A body sliding toward the edge — it
+## was shoved, or its plan changed there — brakes; too late for that, it jumps
+## for a floor on the far side. The route's own moves over an edge (run-ups,
+## steps down) are left alone.
+func _mind_the_edge() -> void:
+	if not is_nan(_leap_x):
+		if not actor.is_grounded():
+			move_direction = clampf((_leap_x - actor.global_position.x) / 64.0, -1.0, 1.0)
+			wants_drop = false
+			return
+		_leap_x = NAN
+	if wants_jump or wants_drop or not actor.is_grounded():
+		return
+	var velocity: float = actor.linear_velocity.x - actor.get_ground_speed_x()
+	var side := signf(velocity)
+	var speed := absf(velocity)
+	if speed < EDGE_CALM or (nav_executor != null and nav_executor.is_crossing_edge(side)):
+		return
+	var edge := _deadly_edge(side)
+	if is_nan(edge) or _is_wall_past(edge, side):
+		return
+	var room := (edge - actor.global_position.x) * side
+	var push := minf(speed, COAST_SPEED)
+	var stop := (speed - push) * COAST_SECONDS + push * push / (2.0 * EDGE_BRAKE)
+	if stop < room - LEDGE_SLACK:
+		return
+	move_direction = 0.0 if speed > COAST_SPEED else -side
+	if stop > room:
+		_leap_x = _floor_across(edge, side, speed)
+		if not is_nan(_leap_x):
+			move_direction = side
+			wants_jump = true
+
+
+## The nearest floor a jump at this speed reaches past the edge: where to come
+## down on it, or NAN.
+func _floor_across(edge: float, side: float, speed: float) -> float:
+	var graph = nav_graph()
+	var here = graph.platforms[sensors.current_platform_id]
+	var reach := speed * LEAP_SECONDS
+	var land := NAN
+	for p in graph.platforms:
+		if p == here or p.hazardous \
+				or p.y_top < here.y_top - LEAP_RISE or p.y_top > here.y_top + LEAP_DROP:
+			continue
+		var near: float = p.x_min if side > 0.0 else p.x_max
+		var gap := (near - edge) * side
+		if gap >= 0.0 and gap < reach:
+			reach = gap
+			land = near + side * minf(LEAP_INSET, p.width() * 0.5)
+	return land
+
+
+## A wall or a step up right behind the edge: the body stops there by itself.
+func _is_wall_past(edge: float, side: float) -> bool:
+	var graph = nav_graph()
+	var x := edge + side * 8.0
+	if x < graph.bounds_min_x or x > graph.bounds_max_x:
+		return true
+	var chest := Vector2(x, graph.platforms[sensors.current_platform_id].y_top - 31.0)
+	var cell := Vector2i((chest / graph.tile_size).floor())
+	return graph.solid_cells.has(cell) or graph.one_way_cells.has(cell)
 
 
 func _cache_components() -> void:
@@ -453,29 +554,38 @@ func is_past_threat(threat: Node2D, x: float) -> bool:
 func safe_move(dir: float) -> float:
 	if dir == 0.0 or not actor.is_grounded():
 		return dir
+	var side := signf(dir)
+	var edge := _deadly_edge(side)
+	if is_nan(edge):
+		return dir
+	var coast: float = maxf(0.0, actor.linear_velocity.x * side) * LEDGE_COAST
+	if (edge - actor.global_position.x) * side > LEDGE_SLACK + coast:
+		return dir
+	return 0.0
+
+
+## Where the floor under the actor ends on this side, if a step past it ends in
+## the KillZone or on spikes; NAN when that side is safe (or the actor isn't
+## standing on the graph).
+func _deadly_edge(side: float) -> float:
 	var graph = nav_graph()
 	var here: int = sensors.current_platform_id
 	if graph == null or here < 0 or here >= graph.platforms.size():
-		return dir
+		return NAN
 	var P = graph.platforms[here]
-	var x: float = actor.global_position.x
-	if not P.contains_x(x):
-		return dir
-	var s := signf(dir)
-	var edge: float = P.x_max if s > 0.0 else P.x_min
+	if not P.contains_x(actor.global_position.x):
+		return NAN
+	var edge: float = P.x_max if side > 0.0 else P.x_min
 	# What the body lands on past the edge: a walkable neighbour or a safe
 	# drop is fine; nothing at all is the KillZone. (A step or wall rising
 	# past the edge reads as nothing too — harmless, it blocks the body.)
-	var beyond: int = graph.platform_below(Vector2(edge + s * 8.0, P.y_top - 4.0))
-	var hazard: bool = beyond >= 0 and bool(graph.platforms[beyond].hazardous)
-	if beyond >= 0 and not hazard:
-		return dir
+	var beyond: int = graph.platform_below(Vector2(edge + side * 8.0, P.y_top - 4.0))
+	if beyond < 0:
+		return edge
 	# Spikes reach the capsule's side before its center.
-	var slack: float = LEDGE_SLACK + (nav_executor.capsule_radius() if hazard else 0.0)
-	var coast: float = maxf(0.0, actor.linear_velocity.x * s) * LEDGE_COAST
-	if (edge - x) * s > slack + coast:
-		return dir
-	return 0.0
+	if bool(graph.platforms[beyond].hazardous):
+		return edge - side * nav_executor.capsule_radius()
+	return NAN
 
 
 ## Armed low-HP retreat trigger, respecting the post-retreat lockout.

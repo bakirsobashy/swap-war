@@ -22,6 +22,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if current_weapon != null:
 		current_weapon.set_facing(_get_actor_facing())
+	else:
+		# body_entered fires once: a weapon that came too early (its pickup
+		# delay still running) would lie at our feet for good.
+		_try_pickup_nearby()
 
 func _process(delta: float) -> void:
 	if _held_hand == null:
@@ -82,11 +86,12 @@ func _equip_weapon(weapon: WeaponBase) -> void:
 
 
 ## Pick up the closest pickable weapon already overlapping the PickupArea.
-## Used right after a drop: a weapon that entered the area while the actor was
-## armed never re-fires body_entered, so an active scan is the only way to
-## grab it. The just-dropped weapon is excluded by its fresh-drop cooldown.
+## Used while unarmed and right after a drop: a weapon that entered the area
+## while the actor was armed never re-fires body_entered, so an active scan is
+## the only way to grab it. The just-dropped weapon is excluded by its
+## fresh-drop cooldown.
 func _try_pickup_nearby() -> void:
-	if current_weapon != null or _pickup_area == null:
+	if current_weapon != null or _pickup_area == null or not _pickup_area.monitoring:
 		return
 
 	var best: WeaponBase = null

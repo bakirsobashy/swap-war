@@ -9,9 +9,10 @@ extends RefCounted
 ##
 ## Everything is derived from the painted tiles at runtime: cell
 ## classification, bounds from the boundary walls, the kill rect via world
-## transforms, hazards from the "hazards" group, and nav override markers from
-## the "nav_overrides" group. Repaint the arena and the graph follows — no
-## waypoint re-authoring.
+## transforms, hazards from the "hazards" group, moving platforms from the
+## "nav_movers" group, tiles that come and go from the "nav_tiles" group, and
+## nav override markers from the "nav_overrides" group. Repaint the arena and
+## the graph follows — no waypoint re-authoring.
 ##
 ## Compile-safety: references NavGraph through a preload path, never through
 ## its class_name, so headless `-s` probes can load this file directly.
@@ -20,6 +21,8 @@ const NavGraphScript := preload("res://Scripts/AI/NavGraph.gd")
 
 const HAZARD_GROUP := "hazards"
 const OVERRIDE_GROUP := "nav_overrides"
+const MOVER_GROUP := "nav_movers"
+const TILES_GROUP := "nav_tiles"
 const NO_BOUNDS := 1000000.0
 
 ## Minimum fraction of walkable surface cells that must lie on a tall shape's
@@ -38,12 +41,39 @@ static func get_cached(scene: Node) -> RefCounted:
 	scene.set_meta("nav_graph", graph)
 	return graph
 
+## The graph already cached on the arena `node` belongs to, or null while
+## nobody has asked for one yet.
+static func find_cached(node: Node) -> RefCounted:
+	var scene := _cached_scene(node)
+	return scene.get_meta("nav_graph") if scene != null else null
+
+## The arena's tiles changed (SwapTiles): refill its cached graph in place, so
+## everyone holding it keeps it and re-plans on the new revision. Without a
+## cached graph there is nothing to do: the first bake sees the new tiles.
+static func rebake_cached(node: Node) -> void:
+	var scene := _cached_scene(node)
+	if scene != null:
+		_fill(scene.get_meta("nav_graph"), scene)
+
+static func _cached_scene(node: Node) -> Node:
+	var n := node
+	while n != null:
+		if n.has_meta("nav_graph") and n.get_meta("nav_graph") != null:
+			return n
+		n = n.get_parent()
+	return null
+
 ## Fresh graph from the scene's current state. Cheap enough to call per probe.
 static func bake(scene: Node) -> RefCounted:
 	var graph: RefCounted = NavGraphScript.new()
+	_fill(graph, scene)
+	return graph
+
+static func _fill(graph: RefCounted, scene: Node) -> void:
 	var layer: TileMapLayer = scene.get_node_or_null("World/TileMapLayer")
 	if layer == null or layer.tile_set == null:
-		return graph                    # empty graph — states fall back to steering
+		return                          # empty graph — states fall back to steering
+	graph.clear_content()
 
 	# 1. Cells: solid = polygons on physics layer 0, one-way = layer 1.
 	#    Walkable surface cells (nothing solid directly above) feed the
@@ -51,13 +81,13 @@ static func bake(scene: Node) -> RefCounted:
 	var solids: Dictionary = {}
 	var one_ways: Dictionary = {}
 	for cell: Vector2i in layer.get_used_cells():
-		var td: TileData = layer.get_cell_tile_data(cell)
-		if td == null:
-			continue
-		if td.get_collision_polygons_count(0) > 0:
-			solids[cell] = true
-		elif td.get_collision_polygons_count(1) > 0:
-			one_ways[cell] = _one_way_ascend(td)
+		_classify(cell, layer.get_cell_tile_data(cell), solids, one_ways)
+	#    Plus the tiles that come and go (SwapTiles): the ones there now.
+	for tiles in _in_scene(scene, TILES_GROUP):
+		if tiles.has_method("get_nav_cells"):
+			var cells: Dictionary = tiles.get_nav_cells()
+			for cell: Vector2i in cells:
+				_classify(cell, cells[cell], solids, one_ways)
 
 	var ts_x := float(layer.tile_set.tile_size.x)
 	var surface_lefts: PackedFloat32Array = []
@@ -126,9 +156,7 @@ static func bake(scene: Node) -> RefCounted:
 
 	# 4. Hazards on scene descendants (late arrivals self-register through
 	#    graph.add_hazard_rect with the same API).
-	for h in scene.get_tree().get_nodes_in_group(HAZARD_GROUP):
-		if h == scene or not scene.is_ancestor_of(h):
-			continue
+	for h in _in_scene(scene, HAZARD_GROUP):
 		if not h.has_method("get_nav_rect"):
 			continue
 		var hrect: Rect2 = h.get_nav_rect()
@@ -139,14 +167,33 @@ static func bake(scene: Node) -> RefCounted:
 			mult = float(h.nav_cost_multiplier)
 		graph.add_hazard_rect(hrect, mult, false)
 
-	# 5. Override markers under this scene.
-	for m in scene.get_tree().get_nodes_in_group(OVERRIDE_GROUP):
-		if m == scene or not scene.is_ancestor_of(m):
-			continue
+	# 5. Moving platforms (MovingPlatform): they keep their own x-range fresh.
+	for mover in _in_scene(scene, MOVER_GROUP):
+		graph.add_mover(mover, false)
+
+	# 6. Override markers under this scene.
+	for m in _in_scene(scene, OVERRIDE_GROUP):
 		_apply_override(graph, m)
 
 	graph.flush()
-	return graph
+
+## Members of `group` that belong to this arena.
+static func _in_scene(scene: Node, group: String) -> Array[Node]:
+	var out: Array[Node] = []
+	for n in scene.get_tree().get_nodes_in_group(group):
+		if n != scene and scene.is_ancestor_of(n):
+			out.append(n)
+	return out
+
+## Solid = polygons on physics layer 0, one-way = layer 1, anything else is
+## only decoration.
+static func _classify(cell: Vector2i, td: TileData, solids: Dictionary, one_ways: Dictionary) -> void:
+	if td == null:
+		return
+	if td.get_collision_polygons_count(0) > 0:
+		solids[cell] = true
+	elif td.get_collision_polygons_count(1) > 0:
+		one_ways[cell] = _one_way_ascend(td)
 
 ## World-space rect of a rectangle CollisionShape2D, honoring the global
 ## transform (Flat scales its KillZone shape).

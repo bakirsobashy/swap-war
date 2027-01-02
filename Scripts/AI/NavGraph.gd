@@ -23,6 +23,8 @@ const JUMP_LEVEL_TOL := 16.0
 const JUMP_UP_MAX_RISE := 80.0        # verified apex 103px * ~77%
 const JUMP_UP_MAX_H := 160.0          # reach at 64px rise, ~75% margin
 const JUMP_ACROSS_MAX_GAP := 208.0    # verified flat reach 275px * ~76%
+const JUMP_DOWN_MAX := 130.0          # a landing this much lower is still jumped
+                                      # across to; walking off would fall short
 const JUMP_ACROSS_LAUNCH_PULLBACK := 48.0
 const JUMP_ACROSS_LAND_INSET := 28.0
 const JUMP_APEX_BAND := 110.0         # apex 103px + capsule leeway
@@ -30,10 +32,15 @@ const DROP_MAX_HEIGHT := 600.0        # pacing bound only; the kill filter
                                       # already guarantees safe landings
                                       # (real ledge drops are 512px)
 const DROP_DRIFT_X := 96.0
+const FAR_EDGE_DRIFT := 24.0          # stepping off the side AWAY from the target
+                                      # must land right below, not back under A
 const MIN_PLATFORM_W := 24.0
 const HAZARD_SURFACE_BAND := 96.0
 const EDGE_MARGIN := 12.0
 const HAZARD_CORRIDOR_SURCHARGE := 60.0
+const DOCK_MAX_GAP := 24.0            # a moving platform this close to a floor
+                                      # at its stop is stepped onto, not jumped to
+const DOCK_STEP_IN := 40.0            # how far onto the floor getting off aims
 
 ## Routing delegate (A* lives in NavAStar). NavAStar is a leaf with no
 ## preloads of its own, so this cannot cycle.
@@ -52,6 +59,9 @@ class Platform:
 	var hazardous: bool = false
 	var hazard_multiplier: float = 1.0
 	var cells: Array = []                # surface Vector2i cells, left to right
+	## The MovingPlatform this is, or null. It has no cells, and its x-range
+	## is where it is NOW (sync_mover).
+	var mover: Node = null
 
 	func width() -> float:
 		return x_max - x_min
@@ -68,6 +78,7 @@ class Edge:
 	var from_id: int = -1
 	var to_id: int = -1
 	var type: StringName = &"walk"       # walk | jump_up | jump_across | drop_down
+	                                     # | board | alight (DockEdge)
 	var method: StringName = &""         # walk: ""|slope; drop: drop_through|walk_off
 	var launch_x: float = 0.0
 	var land_x: float = 0.0
@@ -83,6 +94,75 @@ class Edge:
 		var c := cost_fixed + hazard_cost
 		c += cost_scale * cost_dist * (risk_weight if risk_scaled else 1.0)
 		return c
+
+## Stepping on (&"board") or off (&"alight") a moving platform at one of its
+## stops. The cost is alive: it asks the platform how long that will take now,
+## so a bot takes the raft when it is there and the bridge when it has just left.
+class DockEdge extends Edge:
+	const WAIT_COST := 100.0             # per second of standing at the stop
+	const RIDE_COST := 40.0              # per second of riding
+	const WALK_ON_SECONDS := 0.6         # leaving sooner than this: missed it
+	const ETA_MARGIN := 0.25             # the further away, the surer it has to be
+	var mover: Node = null
+	var dock: int = 0                    # which of its stops
+	## Set by the search itself (Trip): it starts on this platform, and
+	## how many seconds after its start it gets to this stop.
+	var aboard: bool = false
+	var eta: float = 0.0
+
+	func edge_cost(_risk_weight: float) -> float:
+		if type == &"board":
+			return cost_fixed + WAIT_COST * wait_seconds()
+		if aboard:
+			return cost_fixed + RIDE_COST * mover.seconds_to_dock(dock)
+		return cost_fixed + RIDE_COST * mover.ride_seconds()
+
+	## How long the bot stands at the stop before it can step on.
+	func wait_seconds() -> float:
+		return mover.seconds_to_dock(dock, WALK_ON_SECONDS + ETA_MARGIN * eta, eta) - eta
+
+## Follows one search (NavAStar): where it gets onto each platform, and when.
+## The walk between two moves counts a little, so of two ways the near one wins
+## and a bot already at a jump doesn't turn round for an equal one behind it.
+## The time is for moving platforms: a stop's wait counts from the arrival.
+class Trip:
+	const WALK_COST := 0.25              # per px; far below what spikes cost
+	const GROUND_SPEED := 230.0          # px/s, with stairs and turning round
+	const AIR_SECONDS := 0.45            # what a jump or drop adds to that
+	var _x: Dictionary = {}              # platform id -> where it gets on
+	var _seconds: Dictionary = {}        # platform id -> when
+
+	func _init(start: Platform, start_x: float, dock_edges: Array) -> void:
+		_x[start.id] = start_x
+		_seconds[start.id] = 0.0
+		for e: DockEdge in dock_edges:
+			e.aboard = start.mover != null and e.mover == start.mover
+
+	## The walk to where the edge starts. Ask before the edge's own cost: a
+	## stop's depends on the time of arrival.
+	func approach(e: Edge) -> float:
+		if e is DockEdge:
+			e.eta = _launch_seconds(e)
+		return WALK_COST * absf(e.launch_x - _x[e.from_id])
+
+	## The edge became the best way to its far side.
+	func took(e: Edge) -> void:
+		var seconds := _launch_seconds(e) + absf(e.land_x - e.launch_x) / GROUND_SPEED
+		if e.type == &"board":
+			seconds += e.wait_seconds()
+		elif e.type == &"alight":
+			seconds += e.mover.seconds_to_dock(e.dock) if e.aboard else e.mover.ride_seconds()
+		elif e.type != &"walk":
+			seconds += AIR_SECONDS
+		_x[e.to_id] = e.land_x
+		_seconds[e.to_id] = seconds
+
+	## From where the edge ends to the point the search is after.
+	func last_walk(e: Edge, target_x: float) -> float:
+		return WALK_COST * absf(target_x - e.land_x)
+
+	func _launch_seconds(e: Edge) -> float:
+		return _seconds[e.from_id] + absf(e.launch_x - _x[e.from_id]) / GROUND_SPEED
 
 ## A planned path produced by NavAStar (built via NavGraph.make_route).
 class Route:
@@ -111,11 +191,14 @@ var kill_rect: Rect2 = Rect2(0.0, 1000000.0, 0.0, 0.0)  # position.y = kill top
 var hazard_rects: Array = []            # {rect: Rect2, mult: float}
 var block_markers: Array = []           # {x: float, radius: float, type: StringName}
 var force_link_markers: Array = []      # {from_pos, to_pos, type, cost}
+var movers: Array = []                  # MovingPlatform nodes
 
 # --- derived -----------------------------------------------------------------
 var platforms: Array = []              # Array[Platform], ids = index
 var edges_by_from: Dictionary = {}     # from_id -> Array[Edge]
 var cell_to_platform: Dictionary = {}  # Vector2i -> platform id
+var mover_platforms: Dictionary = {}   # mover instance id -> Platform
+var dock_edges: Array = []             # every DockEdge
 var revision: int = 0
 var _dirty := false
 
@@ -130,6 +213,36 @@ func set_world_data(ts: Vector2i, solids: Dictionary, one_ways: Dictionary,
 	bounds_max_x = max_x
 	kill_rect = kill
 	_dirty = true
+
+## Forget the registered content before NavBaker fills the graph again (tiles
+## that changed in play). The old platforms stay until its flush.
+func clear_content() -> void:
+	hazard_rects.clear()
+	block_markers.clear()
+	force_link_markers.clear()
+	movers.clear()
+	_dirty = true
+
+## Register a moving platform (MovingPlatform: get_nav_rect, get_dock_rects,
+## seconds_to_dock, ride_seconds).
+func add_mover(mover: Node, immediate := true) -> void:
+	movers.append(mover)
+	_dirty = true
+	if immediate:
+		flush()
+
+## Every physics tick from the platform itself: the surface is here now. No
+## revision bump — the routes stay valid, their ends just move.
+func sync_mover(mover: Node) -> void:
+	var p: Platform = mover_platforms.get(mover.get_instance_id())
+	if p != null:
+		_place_mover(p)
+
+func _place_mover(p: Platform) -> void:
+	var top: Rect2 = p.mover.get_nav_rect()
+	p.x_min = top.position.x
+	p.x_max = top.end.x
+	p.y_top = top.position.y
 
 ## Register a hazard (spike strip, future timed hazards). Splits intersecting
 ## platforms and regenerates edges. Works pre- and post-bake with the same API:
@@ -194,12 +307,30 @@ func _is_support(cell: Vector2i) -> bool:
 func _is_surface(cell: Vector2i) -> bool:
 	return _is_support(cell) and not _is_support(cell + Vector2i(0, -1))
 
+## The one covered cell you can still stand on: open floor under the bottom step
+## of a stair. It belongs to the run UNDER the stair, whose end it is — the step
+## is one-way, so from there you simply walk out through it.
+func _is_under_foot(cell: Vector2i) -> bool:
+	var ascend := int(one_way_cells.get(cell + Vector2i.UP, 0))
+	return ascend != 0 and solid_cells.has(cell) and _is_surface(cell + Vector2i(ascend, 0))
+
+## True when the run may not continue from `cell` to its east neighbour: the
+## low end of a stair's foot stands between them.
+func _foot_ends_between(cell: Vector2i) -> bool:
+	var east := cell + Vector2i.RIGHT
+	return (_is_under_foot(cell) and int(one_way_cells[cell + Vector2i.UP]) < 0) \
+			or (_is_under_foot(east) and int(one_way_cells[east + Vector2i.UP]) > 0)
+
+## Floor, planks and stairs never share a run, even side by side on one level.
+func _is_same_surface(a: Vector2i, b: Vector2i) -> bool:
+	return one_way_cells.get(a) == one_way_cells.get(b)
+
 func _build_platforms() -> void:
 	platforms.clear()
 	cell_to_platform.clear()
 	var by_row: Dictionary = {}   # cell.y -> Array[Vector2i] surface cells
 	for cell: Vector2i in solid_cells.keys():
-		if _is_surface(cell):
+		if _is_surface(cell) or _is_under_foot(cell):
 			by_row.get_or_add(cell.y, []).append(cell)
 	for cell: Vector2i in one_way_cells.keys():
 		if _is_surface(cell):
@@ -213,10 +344,18 @@ func _build_platforms() -> void:
 			var j := i
 			while j + 1 < cells.size() \
 					and cells[j + 1].x == cells[j].x + 1 \
-					and _is_one_way(cells[j + 1]) == one_way:
+					and not _foot_ends_between(cells[j]) \
+					and _is_same_surface(cells[j], cells[j + 1]):
 				j += 1
 			_push_run(cells.slice(i, j + 1), y, one_way)  # slice end is exclusive
 			i = j + 1
+	mover_platforms.clear()
+	for mover: Node in movers:
+		var p := Platform.new()
+		p.mover = mover
+		_place_mover(p)
+		platforms.append(p)
+		mover_platforms[mover.get_instance_id()] = p
 	# Stable ids: top-to-bottom, left-to-right.
 	platforms.sort_custom(func(a, b) -> bool:
 		if a.y_top != b.y_top:
@@ -331,13 +470,61 @@ func _build_edges() -> void:
 	for a in platforms.size():
 		edges_by_from[a] = []
 		var A: Platform = platforms[a]
+		if A.mover != null:
+			continue                   # its edges are the docks' below
 		for b in platforms.size():
-			if a == b:
+			if a == b or platforms[b].mover != null:
 				continue
 			var e := _make_edge(A, platforms[b])
 			if e != null and not _edge_blocked(e):
 				edges_by_from[a].append(e)
+	_add_dock_edges()
 	_apply_force_links()
+
+## Link every moving platform to the floors level with it at its stops.
+func _add_dock_edges() -> void:
+	dock_edges.clear()
+	for R: Platform in platforms:
+		if R.mover == null:
+			continue
+		var stops: Array = R.mover.get_dock_rects()
+		for dock in stops.size():
+			var at: Rect2 = stops[dock]
+			for P: Platform in platforms:
+				if P.mover != null or absf(P.y_top - at.position.y) > WALK_Y_TOL:
+					continue
+				var gap := maxf(P.x_min - at.end.x, at.position.x - P.x_max)
+				if gap < -2.0 or gap > DOCK_MAX_GAP:
+					continue
+				var side := 1.0 if at.position.x >= P.x_max - 2.0 else -1.0   # the stop, seen from P
+				var floor_edge := P.x_max if side > 0.0 else P.x_min
+				var deck_edge := at.position.x if side > 0.0 else at.end.x
+				_push_dock_edge(P, R, &"board", dock, floor_edge, at.get_center().x)
+				_push_dock_edge(R, P, &"alight", dock, deck_edge,
+						clampf(floor_edge - side * DOCK_STEP_IN, P.x_min, P.x_max))
+
+func _push_dock_edge(A: Platform, B: Platform, type: StringName, dock: int,
+		launch_x: float, land_x: float) -> void:
+	var e := DockEdge.new()
+	e.from_id = A.id
+	e.to_id = B.id
+	e.type = type
+	e.launch_x = launch_x
+	e.land_x = land_x
+	e.cost_fixed = 30.0 if type == &"board" else 10.0
+	e.mover = B.mover if type == &"board" else A.mover
+	e.dock = dock
+	edges_by_from[A.id].append(e)
+	dock_edges.append(e)
+
+## For NavAStar: null when neither the place nor the time matters (no start
+## point given, and nothing here moves).
+func start_trip(from_id: int, from_x: float = NAN) -> Trip:
+	if is_nan(from_x):
+		if dock_edges.is_empty():
+			return null
+		from_x = platforms[from_id].center()
+	return Trip.new(platforms[from_id], from_x, dock_edges)
 
 ## At most one auto edge per ordered pair: the type bands are disjoint in dy
 ## (walk |dy|<=4, slope up one tile, jump_up rise 16..80, jump_across |dy|<=16
@@ -346,33 +533,59 @@ func _make_edge(A: Platform, B: Platform) -> Edge:
 	var dy := B.y_top - A.y_top
 	var gap := maxf(B.x_min - A.x_max, A.x_min - B.x_max)  # <=0 = overlap
 	if absf(dy) <= WALK_Y_TOL and gap <= 2.0:
-		return _walk_edge(A, B, &"")
+		return null if _foot_blocks(A, B) else _walk_edge(A, B, &"")
 	# Walk up a one-way slope (the stair ramps): small rise, abutting, and the
-	# higher run must be one-way. SIDE RULE: a slope only accepts walkers on
+	# higher run must be one. SIDE RULE: a slope only accepts walkers on
 	# its LOW end — the covered floor tiles under a ramp let actors pass
 	# beneath its HIGH end, so a "walk" edge onto the high side would be a
 	# phantom the executor can never follow (it would stroll under the slope
 	# and localize on covered cells). Vertex-matched slope chains (the stair
 	# steps) sit on each other's low end by construction, so they still
-	# connect; a flat one-way tile (ascend 0) has no low end and connects on
-	# both sides.
-	if dy <= -WALK_Y_TOL and dy >= -tile_size - 2.0 and B.kind == &"one_way" and gap <= 2.0 \
+	# connect.
+	if dy <= -WALK_Y_TOL and dy >= -tile_size - 2.0 and B.ascend != 0 and gap <= 2.0 \
 			and _on_low_side(A, B):
 		return _walk_edge(A, B, &"slope")
 	# Walk back DOWN off a one-way slope to the ground it sits on — same low-end
 	# rule, mirrored: the lower platform must be under the slope's low end.
 	# Stepping off the high end is a real drop (the executor falls onto the
 	# floor), which the drop_down edges model honestly instead.
-	if dy >= WALK_Y_TOL and dy <= tile_size + 2.0 and A.kind == &"one_way" and gap <= 2.0 \
+	if dy >= WALK_Y_TOL and dy <= tile_size + 2.0 and A.ascend != 0 and gap <= 2.0 \
 			and _on_low_side(B, A):
 		return _walk_edge(A, B, &"slope")
-	if absf(dy) <= JUMP_LEVEL_TOL and gap > 2.0 and gap <= JUMP_ACROSS_MAX_GAP:
+	# A stair tile's y_top is its HIGH end. Jumps toward its low side start from
+	# the low end, one tile further down.
+	var jump_dy := dy
+	if _is_low_side_exit(A, B):
+		jump_dy -= tile_size
+	if absf(jump_dy) <= JUMP_LEVEL_TOL and gap > 2.0 and gap <= JUMP_ACROSS_MAX_GAP:
 		return _jump_across_edge(A, B, gap)
-	if dy <= -JUMP_LEVEL_TOL and dy >= -JUMP_UP_MAX_RISE:
-		return _jump_up_edge(A, B)
+	if jump_dy > JUMP_LEVEL_TOL and jump_dy <= JUMP_DOWN_MAX and gap > 2.0 \
+			and gap <= JUMP_ACROSS_MAX_GAP and A.ascend == 0:
+		var down := _jump_across_edge(A, B, gap)
+		if down != null:
+			return down
+	if jump_dy <= -JUMP_LEVEL_TOL:
+		return _jump_up_edge(A, B) if jump_dy >= -JUMP_UP_MAX_RISE else null
 	if dy >= JUMP_LEVEL_TOL and dy <= DROP_MAX_HEIGHT:
 		return _drop_edge(A, B)
 	return null
+
+## True when the foot of a stair stands on B's near end: from A its step lifts
+## you, so there is no walking in under the stair from that side.
+func _foot_blocks(A: Platform, B: Platform) -> bool:
+	if B.cells.is_empty():
+		return false
+	var near: Vector2i = B.cells[0] if B.x_min >= A.x_max - 2.0 else B.cells[-1]
+	if not _is_under_foot(near):
+		return false
+	# The low end faces A when the stair climbs away from it.
+	return (int(one_way_cells[near + Vector2i.UP]) > 0) == (B.x_min >= A.x_max - 2.0)
+
+## True when B lies beyond slope A's LOW end (see _on_low_side).
+func _is_low_side_exit(A: Platform, B: Platform) -> bool:
+	if A.kind != &"one_way" or A.ascend == 0:
+		return false
+	return B.x_min >= A.x_max if A.ascend < 0 else B.x_max <= A.x_min
 
 func _hazard_entry_cost(P: Platform) -> float:
 	if P.hazardous:
@@ -390,11 +603,9 @@ func _nearest_x_toward(A: Platform, B: Platform) -> float:
 ## True when `lower` sits on `slope`'s LOW end — the side where the slope
 ## surface meets the lower walking level. An ascending-west ramp (ascend -1)
 ## has its low end east, so the walker must be entirely east of the slope;
-## ascend +1 mirrors it. Ascend 0 (flat one-way tile / solid) connects both
-## ways. Boundary-sharing counts (x_min == slope.x_max is "east").
+## ascend +1 mirrors it. Boundary-sharing counts (x_min == slope.x_max is
+## "east").
 func _on_low_side(lower: Platform, slope: Platform) -> bool:
-	if slope.ascend == 0:
-		return true
 	if slope.ascend < 0:
 		return lower.x_min >= slope.x_max
 	return lower.x_max <= slope.x_min
@@ -470,6 +681,10 @@ func _drop_edge(A: Platform, B: Platform) -> Edge:
 	var drop_x := 0.0
 	var land_x := 0.0
 	if A.kind == &"one_way":
+		# The bottom step of a stair has no room under it: a drop that short
+		# ends behind the step, where walking down the stair leads as well.
+		if A.ascend != 0 and dy <= tile_size + 2.0:
+			return null
 		# drop_through: fall straight down anywhere on A. Candidate columns
 		# are A's own cell centers with a clear shaft to B and a landing the
 		# fall can actually drift to.
@@ -482,6 +697,8 @@ func _drop_edge(A: Platform, B: Platform) -> Edge:
 				continue
 			if absf(clampf(cx, B.x_min, B.x_max) - cx) > _max_fall_drift(dy):
 				continue               # cannot cover that drift before landing
+			if not B.contains_x(cx) and not _is_floor_below(A, cx):
+				continue               # coming down short of B is a fall into the pit
 			var d := absf(cx - B.center())
 			if d < best_d:
 				best_d = d
@@ -506,7 +723,7 @@ func _drop_edge(A: Platform, B: Platform) -> Edge:
 			if not _drop_column_clear(A, B, col_x):
 				continue
 			var l := clampf(col_x, B.x_min, B.x_max)
-			if absf(l - col_x) > _max_fall_drift(dy):
+			if absf(l - col_x) > (_max_fall_drift(dy) if i == 0 else FAR_EDGE_DRIFT):
 				continue               # cannot cover that drift before landing
 			drop_x = edge_x
 			land_x = l
@@ -527,6 +744,13 @@ func _drop_edge(A: Platform, B: Platform) -> Edge:
 	e.cost_fixed = 10.0
 	e.hazard_cost = _hazard_entry_cost(B)
 	return e
+
+## True when something safe catches a fall from platform A straight down at `x`.
+func _is_floor_below(A: Platform, x: float) -> bool:
+	for p: Platform in platforms:
+		if not p.hazardous and p.contains_x(x) and p.y_top > A.y_top + 4.0:
+			return true
+	return false
 
 # --- corridor checks ---------------------------------------------------------
 
@@ -728,12 +952,28 @@ func nearest_platform(feet_pos: Vector2) -> int:
 			best = p.id
 	return best
 
+## True when the feet are lower than the 45-degree step's surface at their x —
+## the actor is inside or under the (one-way) step, not standing on it.
+func _is_below_step(cell: Vector2i, feet_pos: Vector2) -> bool:
+	var ascend := int(one_way_cells.get(cell, 0))
+	if ascend == 0:
+		return false
+	var from_high := feet_pos.x - float(cell.x) * tile_size
+	if ascend > 0:
+		from_high = tile_size - from_high
+	return float(cell.y) * tile_size + clampf(from_high, 0.0, tile_size) < feet_pos.y - 2.0
+
 ## The localization contract: grounded on a known cell -> that platform;
 ## otherwise the surface below; otherwise the nearest platform.
 ## `feet_pos` is the actor's FEET point (body origin plus the down offset).
 func localize(feet_pos: Vector2, grounded: bool, ground_cell: Vector2i) -> int:
 	if grounded:
-		var pid := platform_from_cell(ground_cell)
+		# The ground ray also hits a stair step the actor is walking out UNDER;
+		# then it stands on the floor below that step.
+		var cell := ground_cell
+		if _is_below_step(cell, feet_pos):
+			cell += Vector2i.DOWN
+		var pid := platform_from_cell(cell)
 		if pid >= 0:
 			return pid
 	var below := platform_below(feet_pos)
@@ -780,9 +1020,9 @@ func edges_from(platform_id: int) -> Array:
 ## objects) the executor wants blacklisted for this query — e.g. an edge that
 ## just failed mid-air.
 func route(from_id: int, to_id: int, dest_x: float, risk_weight := 1.0,
-		banned_edges: Array = []) -> Route:
+		banned_edges: Array = [], from_x: float = NAN) -> Route:
 	return NavAStarScript.find_route(self, from_id, to_id, dest_x,
-			risk_weight, banned_edges)
+			risk_weight, banned_edges, from_x)
 
 func has_path(from_id: int, to_id: int, risk_weight := 1.0) -> bool:
 	return NavAStarScript.has_path(self, from_id, to_id, risk_weight)
@@ -802,6 +1042,8 @@ func dump() -> String:
 		var tag := ""
 		if p.hazardous:
 			tag = " HAZARD x%.1f" % p.hazard_multiplier
+		if p.mover != null:
+			tag = " MOVES"
 		lines.append("  P%d [%d, %d] y_top=%d %s%s" % [
 			p.id, int(p.x_min), int(p.x_max), int(p.y_top), String(p.kind), tag,
 		])

@@ -58,8 +58,10 @@ func _fire_projectile() -> void:
 func _spawn_projectile_deferred(projectile: Projectile, spawn_pos: Vector2, dir: Vector2, data: WeaponData, source: Node) -> void:
 	if not is_instance_valid(projectile):
 		return
-	var root := get_tree().current_scene
+	# The match can close between the shot and this deferred call.
+	var root: Node = get_tree().current_scene if is_inside_tree() else null
 	if not root:
+		projectile.free()
 		return
 	root.add_child(projectile)
 	projectile.start(spawn_pos, dir, data, source)
